@@ -43,6 +43,11 @@ CREATE TABLE bans (
     is_active TINYINT(1) DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME
+
+        CONSTRAINT fk_bans_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE SET NULL
 );
 
 CREATE TABLE categories (
@@ -114,7 +119,8 @@ CREATE TABLE product_lots (
     date_code YEAR,                     -- year of made
     lot_location VARCHAR(30),           -- The location of the lot
     project_name VARCHAR(30),           -- The project associated with the lot
-    lock BOOLEAN,                       -- Flag to indicate if a lot is locked
+    `lock` BOOLEAN,                       -- Flag to indicate if a lot is locked
+    `display_lock` TINYINT(1) NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
@@ -193,7 +199,7 @@ CREATE TABLE product_feature_values (
 -- each project has many products a
 CREATE TABLE projects (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,  -- New column to link to the users table
+    user_id INT DEFAULT NULL,,  -- New column to link to the users table
     project_name VARCHAR(40),
     owner VARCHAR(60),
     designators TEXT,
