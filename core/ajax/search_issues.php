@@ -1,4 +1,7 @@
 <?php
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 require_once '../db/db.php';
 require_once '../auth/check_manager.php';
 
@@ -82,7 +85,7 @@ $res = $stmt->get_result();
 $html = '';
 $i = $offset + 1;
 while ($row = $res->fetch_assoc()) {
-    $remarks = htmlspecialchars($row['remarks']);
+    $remarks = htmlspecialchars((string)($row['remarks'] ?? ''));
     $short = mb_strlen($remarks) > 35 ? htmlspecialchars(mb_substr($remarks, 0, 35)) . '...' : $remarks;
     $tooltip = $remarks ? " title=\"$remarks\"" : '';
 
@@ -90,12 +93,12 @@ while ($row = $res->fetch_assoc()) {
         <td>{$i}</td>
         <td>" . htmlspecialchars($row['x_code']) . "</td>
         <td>" . htmlspecialchars($row['part_number']) . "</td>
-        <td>" . htmlspecialchars($row['vrm_x_code']) . "</td>
-        <td>" . htmlspecialchars($row['mfg']) . "</td>
-        <td>" . htmlspecialchars($row['date_code']) . "</td>
+        <td>" . htmlspecialchars((string)($row['vrm_x_code'] ?? '')) . "</td>
+        <td>" . htmlspecialchars((string)($row['mfg'] ?? '')) . "</td>
+        <td>" . htmlspecialchars((string)($row['date_code'] ?? '')) . "</td>
         <td>" . htmlspecialchars($row['qty_issued']) . "</td>
-        <td>" . htmlspecialchars($row['issued_by']) . "</td>
-        <td>" . htmlspecialchars($row['issued_to']) . "</td>
+        <td>" . htmlspecialchars((string)($row['issued_by'] ?? '')) . "</td>
+        <td>" . htmlspecialchars((string)($row['issued_to'] ?? '')) . "</td>
         <td>" . date('Y/m/d H:i', strtotime($row['created_at'])) . "</td>
         <td><span{$tooltip}>{$short}</span></td>
         <td class=\"flex justify-center space-x-2\">

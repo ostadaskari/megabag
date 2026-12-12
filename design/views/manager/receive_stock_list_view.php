@@ -15,7 +15,7 @@
     <div class="container px-0">
         <div class="row align-items-center">
             <div class="col-12 col-md-11 px-1">
-                <form class="row d-flex align-items-end justify-content-between mb-1 border rounded bg-light shadow-sm p-1">
+                <form id="receiptFiltersForm" class="row d-flex align-items-end justify-content-between mb-1 border rounded bg-light shadow-sm p-1">
 
                 <div class="col-12 col-md-4">
                     <label for="" class="form-label">Product:</label>
@@ -53,7 +53,7 @@
 
                 <div class="col-12 col-md-3 mt-md-0 mt-2">
                     <div class="d-flex justify-content-end">
-                    <button type="button" class="btn p-2 px-3 mx-1 d-flex flex-row align-items-center" onclick="fetchReceipts()" title="Search">
+                    <button type="submit" class="btn p-2 px-3 mx-1 d-flex flex-row align-items-center" title="Search">
                         <svg width="16" height="16" fill="currentColor" class="bi bi-search mx-1" viewBox="0 0 16 16">
                         <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/>
                         </svg>
@@ -125,6 +125,12 @@
                                 <th>
                                     <svg width="16" height="16" fill="currentColor" class="bi bi-lock-fill" viewBox="0 0 16 16">
                                     <path fill-rule="evenodd" d="M8 0a4 4 0 0 1 4 4v2.05a2.5 2.5 0 0 1 2 2.45v5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 13.5v-5a2.5 2.5 0 0 1 2-2.45V4a4 4 0 0 1 4-4m0 1a3 3 0 0 0-3 3v2h6V4a3 3 0 0 0-3-3"/>
+                                    </svg>
+                                </th>
+                                <th title="Display lock">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-house-lock" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M7.293 1.5a1 1 0 0 1 1.414 0L11 3.793V2.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v3.293l2.354 2.353a.5.5 0 0 1-.708.708L8 2.207l-5 5V13.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 2 13.5V8.207l-.646.647a.5.5 0 1 1-.708-.708z"/>
+                                        <path d="M10 13a1 1 0 0 1 1-1v-1a2 2 0 0 1 4 0v1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zm3-3a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1"/>
                                     </svg>
                                 </th>
 
@@ -330,6 +336,11 @@
 
     // Initial load
     document.addEventListener("DOMContentLoaded", () => {
+        document.getElementById('receiptFiltersForm').addEventListener('submit', (event) => {
+            event.preventDefault();
+            fetchReceipts(1);
+        });
+
         fetchReceipts();
 
         const urlParams = new URLSearchParams(window.location.search);

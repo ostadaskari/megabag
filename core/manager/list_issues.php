@@ -1,5 +1,6 @@
 <?php
 require_once '../db/db.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 // Check if a session has already been started before starting a new one.
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -22,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         try {
             // Step 1: Get product_lot_id and qty_issued from stock_issues
-            $stmt = $conn->prepare("SELECT product_lot_id, qty_issued FROM stock_issues WHERE id = ?");
+            $stmt = $conn->prepare("SELECT product_lot_id, qty_issued, store_fulfillment_allocation_id FROM stock_issues WHERE id = ? FOR UPDATE");
             $stmt->bind_param("i", $issueId);
             $stmt->execute();
             $result = $stmt->get_result();
@@ -30,6 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 throw new Exception("Issue not found.");
             }
             $issueData = $result->fetch_assoc();
+            if (!empty($issueData['store_fulfillment_allocation_id'])) {
+                throw new Exception('E-commerce fulfillment issues cannot be deleted through ordinary stock issue management.');
+            }
             $lotId = $issueData['product_lot_id'];
             $qtyIssued = $issueData['qty_issued'];
             $stmt->close();
@@ -45,6 +49,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $lotData = $result->fetch_assoc();
             $productId = $lotData['product_id'];
             $stmt->close();
+
+            store_lock_products($conn, [(int) $productId]);
+            $lotLock = $conn->prepare('SELECT id FROM product_lots WHERE id = ? FOR UPDATE');
+            $lotLock->bind_param('i', $lotId);
+            $lotLock->execute();
+            if (!$lotLock->get_result()->fetch_assoc()) throw new Exception('Product lot not found.');
+            $lotLock->close();
 
             // Step 3: Update products table by adding the quantity back
             $update = $conn->prepare("UPDATE products SET qty = qty + ? WHERE id = ?");

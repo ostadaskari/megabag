@@ -84,7 +84,8 @@ $query = "SELECT stock_receipts.*,
         product_lots.date_code,
         product_lots.lot_location,
         product_lots.project_name,
-        product_lots.`lock`
+        product_lots.`lock`,
+        product_lots.display_lock
 FROM stock_receipts
 JOIN product_lots ON stock_receipts.product_lot_id = product_lots.id
 JOIN products ON product_lots.product_id = products.id
@@ -127,6 +128,13 @@ while ($row = $result->fetch_assoc()) {
         <path fill-rule="evenodd" d="M12 0a4 4 0 0 1 4 4v2.5h-1V4a3 3 0 1 0-6 0v2h.5A2.5 2.5 0 0 1 12 8.5v5A2.5 2.5 0 0 1 9.5 16h-7A2.5 2.5 0 0 1 0 13.5v-5A2.5 2.5 0 0 1 2.5 6H8V4a4 4 0 0 1 4-4M2.5 7A1.5 1.5 0 0 0 1 8.5v5A1.5 1.5 0 0 0 2.5 15h7a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 9.5 7z"/>
         </svg>';
 
+    $displayLockClass = (int) ($row['display_lock'] ?? 0) === 1 ? 'text-danger' : 'text-success';
+    $displayLockTitle = (int) ($row['display_lock'] ?? 0) === 1 ? 'Display locked' : 'Display open';
+    $displayLockIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-house-lock ' . $displayLockClass . '" viewBox="0 0 16 16" title="' . $displayLockTitle . '" aria-label="' . $displayLockTitle . '">
+        <path d="M7.293 1.5a1 1 0 0 1 1.414 0L11 3.793V2.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v3.293l2.354 2.353a.5.5 0 0 1-.708.708L8 2.207l-5 5V13.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 2 13.5V8.207l-.646.647a.5.5 0 1 1-.708-.708z"/>
+        <path d="M10 13a1 1 0 0 1 1-1v-1a2 2 0 0 1 4 0v1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zm3-3a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1"/>
+    </svg>';
+
     $html .= "<tr>
         <td>{$i}</td>
         <td style=\"color:brown; cursor:pointer;\" onclick=\"printXcode('{$x_code}', '{$part_number}')\">{$x_code}</td>
@@ -145,6 +153,7 @@ while ($row = $result->fetch_assoc()) {
                 {$lockIcon}
             </button>
         </td>
+        <td>{$displayLockIcon}</td>
         <td>
             <div title=\"" . date('Y/n/d ,G:i', strtotime($row['created_at'])) . "\">
                 <svg width=\"20\" height=\"20\" fill=\"mediumblue\" class=\"bi bi-clock hoverSvg\" viewBox=\"0 0 16 16\">

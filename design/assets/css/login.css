@@ -53,13 +53,13 @@ body{
 }
 
 .topLog{
-  &:before{transform:rotate(45deg);background:#ECA400;}
-  &:after{transform:rotate(135deg);background:#eca5006e;}
+  &:before{transform:rotate(45deg);background:var(--color-blue);}
+  &:after{transform:rotate(135deg);background:rgba(71,125,235,.42);}
 }
 
 .bottomLog{
-  &:before{transform:rotate(-45deg);background:#006992;}
-  &:after{transform:rotate(-135deg);background:#001D4A;}
+  &:before{transform:rotate(-45deg);background:var(--color-teal);}
+  &:after{transform:rotate(-135deg);background:var(--color-navy);}
 }
 
 #containerLogin .centerLogin{
@@ -78,11 +78,12 @@ body{
   transition:all 0.5s cubic-bezier(0.445, 0.05, 0, 1);
   transition-delay:0s;
   color:#333;
-  background: rgba(152, 174, 201, 0.09);
+  background: rgba(255,255,255,.82);
   border-radius: 16px;
   backdrop-filter: blur(3.4px);
   -webkit-backdrop-filter: blur(3.4px);
-  border: 1px solid rgba(35, 65, 102, 0.18);
+  border: 1px solid rgba(227,234,244,.9);
+  box-shadow: 0 18px 48px rgba(16,28,53,.18);
   z-index:100;
 }
 #containerLogin .h2Form{
@@ -105,12 +106,19 @@ body{
         padding:10px 30px;
         margin:10px auto ;
         border-radius:1px;
-        border:1px solid #ccc;
+        border:1px solid var(--color-border);
         font-family:inherit;
         border-radius:5px;
         font-size: 14px;
         background-color:#fff;
+        transition:border-color var(--transition-ui),box-shadow var(--transition-ui);
     } 
+
+   #containerLogin .form-section input:focus{
+      outline:0;
+      border-color:var(--color-blue-light);
+      box-shadow:0 0 0 3px rgba(71,125,235,.16);
+    }
    
     .loginTo,
     .registerTo{

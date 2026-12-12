@@ -82,11 +82,25 @@
 
                         <div class="col-6 col-md-1 px-1 mt-2 mt-md-0 d-flex justify-content-center align-items-center">
                             <div class="form-check pt-4">
-                                <input class="form-check-input" type="checkbox" name="products[0][lock]" value="1" id="lockCheck">
+                                <input class="form-check-input lot-lock-checkbox" type="checkbox" name="products[0][lock]" value="1" id="lockCheck">
                                 <label class="form-check-label" for="lockCheck">
                                     <svg  width="16" height="16" fill="currentColor" class="bi bi-lock-fill" viewBox="0 0 16 16">
                                     <path fill-rule="evenodd" d="M8 0a4 4 0 0 1 4 4v2.05a2.5 2.5 0 0 1 2 2.45v5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 13.5v-5a2.5 2.5 0 0 1 2-2.45V4a4 4 0 0 1 4-4m0 1a3 3 0 0 0-3 3v2h6V4a3 3 0 0 0-3-3"/>
                                     </svg> Lock
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Display Lock Checkbox -->
+                        <div class="col-6 col-md-2 px-1 mt-2 mt-md-0 d-flex justify-content-center align-items-center">
+                            <div class="form-check pt-4">
+                                <input class="form-check-input lot-display-lock-checkbox" type="checkbox" name="products[0][display_lock]" value="1" id="displayLockCheck">
+                                <label class="form-check-label" for="displayLockCheck">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-house-lock" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M7.293 1.5a1 1 0 0 1 1.414 0L11 3.793V2.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v3.293l2.354 2.353a.5.5 0 0 1-.708.708L8 2.207l-5 5V13.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 2 13.5V8.207l-.646.647a.5.5 0 1 1-.708-.708z"/>
+                                        <path d="M10 13a1 1 0 0 1 1-1v-1a2 2 0 0 1 4 0v1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zm3-3a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1"/>
+                                    </svg>
+                                    Display Lock
                                 </label>
                             </div>
                         </div>
@@ -246,9 +260,38 @@
         const tagsContainer = newRow.querySelector('.tags-container');
         if (tagsContainer) tagsContainer.innerHTML = '';
 
+        // Give cloned lock controls unique IDs and reset their lock dependencies.
+        const newRowIndex = stockRowsContainer.querySelectorAll('.stock-row').length;
+        const newLockCheckbox = newRow.querySelector('.lot-lock-checkbox');
+        const newDisplayLockCheckbox = newRow.querySelector('.lot-display-lock-checkbox');
+        if (newLockCheckbox) {
+            newLockCheckbox.id = `lockCheck-${newRowIndex}`;
+            newLockCheckbox.checked = false;
+            newLockCheckbox.disabled = false;
+            const lockLabel = newRow.querySelector('label[for="lockCheck"]');
+            if (lockLabel) lockLabel.htmlFor = newLockCheckbox.id;
+        }
+        if (newDisplayLockCheckbox) {
+            newDisplayLockCheckbox.id = `displayLockCheck-${newRowIndex}`;
+            newDisplayLockCheckbox.checked = false;
+            newDisplayLockCheckbox.disabled = false;
+            const displayLockLabel = newRow.querySelector('label[for="displayLockCheck"]');
+            if (displayLockLabel) displayLockLabel.htmlFor = newDisplayLockCheckbox.id;
+        }
+
         stockRowsContainer.appendChild(newRow);
         // Update the visibility of all remove buttons after adding a new row
         updateRemoveButtons();
+    });
+
+    // A locked lot must always be display-locked; display lock is editable only while unlocked.
+    document.addEventListener('change', (event) => {
+        if (!event.target.classList.contains('lot-lock-checkbox')) return;
+        const row = event.target.closest('.stock-row');
+        const displayLock = row && row.querySelector('.lot-display-lock-checkbox');
+        if (!displayLock) return;
+        if (event.target.checked) displayLock.checked = true;
+        displayLock.disabled = event.target.checked;
     });
 
     // Remove row functionality

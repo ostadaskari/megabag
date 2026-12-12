@@ -1,5 +1,6 @@
 <?php
 require_once '../db/db.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -21,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $conn->begin_transaction();
 
             // Step 1: Get product_lot_id and qty_received from stock_receipts 
-            $stmt = $conn->prepare("SELECT product_lot_id, qty_received FROM stock_receipts WHERE id = ?"); 
+            $stmt = $conn->prepare("SELECT product_lot_id, qty_received FROM stock_receipts WHERE id = ? FOR UPDATE"); 
             $stmt->bind_param("i", $receiptId); 
             $stmt->execute(); 
             $result = $stmt->get_result(); 
@@ -44,6 +45,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $lotData = $result->fetch_assoc(); 
             $productId = $lotData['product_id']; 
             $stmt->close(); 
+
+            store_lock_products($conn, [(int) $productId]);
+            $lotLock = $conn->prepare('SELECT qty_available, `lock`, display_lock FROM product_lots WHERE id = ? FOR UPDATE');
+            $lotLock->bind_param('i', $lotId);
+            $lotLock->execute();
+            $lockedLot = $lotLock->get_result()->fetch_assoc();
+            $lotLock->close();
+            if (!$lockedLot) throw new Exception('Product lot not found.');
+
+            $usageCheck = $conn->prepare('SELECT (SELECT COUNT(*) FROM stock_issues WHERE product_lot_id = ?) AS issue_count, (SELECT COUNT(*) FROM project_products WHERE product_lot_id = ?) AS project_count, (SELECT COUNT(*) FROM stock_receipts WHERE product_lot_id = ?) AS receipt_count');
+            $usageCheck->bind_param('iii', $lotId, $lotId, $lotId);
+            $usageCheck->execute();
+            $usage = $usageCheck->get_result()->fetch_assoc();
+            $usageCheck->close();
+            if ((int) $usage['issue_count'] > 0 || (int) $usage['project_count'] > 0 || (int) $usage['receipt_count'] !== 1) {
+                throw new Exception('This lot has linked stock history and cannot be deleted from ordinary receipt management.');
+            }
+            $eligible = store_eligible_physical_qty($conn, (int) $productId);
+            $reserved = store_active_reserved_qty($conn, (int) $productId);
+            $lotEligible = ((int) $lockedLot['lock'] === 0 && (int) $lockedLot['display_lock'] === 0) ? (int) $lockedLot['qty_available'] : 0;
+            if ($eligible - $lotEligible < $reserved) {
+                throw new Exception('Deleting this lot would reduce eligible stock below active e-commerce reservations.');
+            }
 
             // Step 3: Update products table by subtracting the quantity 
             $update = $conn->prepare("UPDATE products SET qty = qty - ? WHERE id = ?"); 

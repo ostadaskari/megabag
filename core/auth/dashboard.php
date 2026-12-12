@@ -88,6 +88,7 @@ $allowed_pages = [
     'edit_receipt' => '../manager/edit_receipt.php',
     'receive_csv' => '../csv/receive_csv.php',
     'stock_issue' => '../manager/stock_issue.php',
+    'store_fulfillment' => '../manager/store_fulfillment.php',
     'list_issues' => '../manager/list_issues.php',
     'create_product' => '../manager/create_product.php', 
     'create_project' => '../manager/create_project.php', 

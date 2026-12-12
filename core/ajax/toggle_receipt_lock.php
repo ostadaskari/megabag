@@ -11,6 +11,7 @@
  */
 require_once '../db/db.php';
 require_once '../auth/check_manager.php';
+require_once __DIR__ . '/../manager/store_inventory_guard.php';
 
 // Set headers for JSON response
 header('Content-Type: application/json');
@@ -33,23 +34,37 @@ try {
     // Start transaction for atomicity
     $conn->begin_transaction();
 
-    // Step 1: Get the current lock status
-    $stmt = $conn->prepare("SELECT `lock` FROM product_lots WHERE id = ?");
+    // Product row is the common serialization lock used by storefront reservations and stock consumers.
+    $stmt = $conn->prepare('SELECT product_id FROM product_lots WHERE id = ?');
     $stmt->bind_param("i", $lotId);
     $stmt->execute();
-    $result = $stmt->get_result();
-    
-    if ($result->num_rows === 0) {
+    $lotRef = $stmt->get_result()->fetch_assoc();
+    if (!$lotRef) {
         throw new Exception("Product lot not found.");
     }
+    store_lock_products($conn, [(int) $lotRef['product_id']]);
 
-    $lotData = $result->fetch_assoc();
+    // Lock and reread the lot only after locking the product row.
+    $stmt = $conn->prepare("SELECT `lock`, qty_available, display_lock FROM product_lots WHERE id = ? FOR UPDATE");
+    $stmt->bind_param("i", $lotId);
+    $stmt->execute();
+    $lotData = $stmt->get_result()->fetch_assoc();
+    if (!$lotData) throw new Exception("Product lot not found.");
+
     $currentLockStatus = $lotData['lock'];
     $newLockStatus = $currentLockStatus == 1 ? 0 : 1;
 
-    // Step 2: Update the lock status
-    $updateStmt = $conn->prepare("UPDATE product_lots SET `lock` = ? WHERE id = ?");
-    $updateStmt->bind_param("ii", $newLockStatus, $lotId);
+    if ((int) $currentLockStatus === 0 && (int) $newLockStatus === 1 && (int) $lotData['display_lock'] === 0) {
+        $eligible = store_eligible_physical_qty($conn, (int) $lotRef['product_id']);
+        $reserved = store_active_reserved_qty($conn, (int) $lotRef['product_id']);
+        if ($eligible - (int) $lotData['qty_available'] < $reserved) {
+            throw new Exception('This lot cannot be locked while its eligible stock is needed by active e-commerce reservations.');
+        }
+    }
+
+    // Locking a lot must also force display_lock on. Unlocking leaves display_lock unchanged.
+    $updateStmt = $conn->prepare("UPDATE product_lots SET `lock` = ?, display_lock = CASE WHEN ? = 1 THEN 1 ELSE display_lock END WHERE id = ?");
+    $updateStmt->bind_param("iii", $newLockStatus, $newLockStatus, $lotId);
     
     if (!$updateStmt->execute()) {
         throw new Exception("Failed to update lock status.");

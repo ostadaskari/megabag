@@ -172,9 +172,9 @@ Swal.fire({
                                 : item.x_code;
 
                     // Update Quantity info
-                    qtyEl.textContent = item.qty_available;
-                    qtyInput.max = item.qty_available;
-                    qtyInput.value = Math.min(qtyInput.value || 1, item.qty_available); 
+                    qtyEl.textContent = item.issueable_qty;
+                    qtyInput.max = item.issueable_qty;
+                    qtyInput.value = Math.min(qtyInput.value || 1, item.issueable_qty); 
                     
                     // 2. Check for actual lock status (Error state)
                     if (item.lock) {
@@ -383,9 +383,9 @@ Swal.fire({
                             const qtyEl = row.querySelector('.qty-value');
                             const qtyInput = row.querySelector('.qty-input');
                             if (qtyEl) {
-                                qtyEl.textContent = item.qty_available;
-                                qtyInput.max = item.qty_available; // Set max attribute
-                                qtyInput.value = Math.min(qtyInput.value || 1, item.qty_available); // Adjust value if it exceeds max
+                                qtyEl.textContent = item.issueable_qty;
+                                qtyInput.max = item.issueable_qty; // Reserved quantities are excluded by the endpoint.
+                                qtyInput.value = Math.min(qtyInput.value || 1, item.issueable_qty); // Clamp to unreserved quantity.
                             }
                         }
                     }

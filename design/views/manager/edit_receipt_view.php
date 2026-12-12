@@ -82,7 +82,20 @@
                         <div class="col-12 col-md-1 px-1 mt-2 mt-md-0">
                             <div class="form-check d-flex flex-column align-items-center justify-content-center h-100">
                                 <label class="form-check-label" for="lockCheckbox">Lock:</label>
-                                <input class="form-check-input mt-2" type="checkbox" name="lock" id="lockCheckbox" value="1" <?php echo !empty($receiptData['is_locked']) ? 'checked' : ''; ?>>
+                                <input class="form-check-input mt-2 lot-lock-checkbox" type="checkbox" name="lock" id="lockCheckbox" value="1" <?php echo !empty($receiptData['is_locked']) ? 'checked' : ''; ?>>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-2 px-1 mt-2 mt-md-0">
+                            <div class="form-check d-flex flex-column align-items-center justify-content-center h-100">
+                                <label class="form-check-label" for="displayLockCheckbox">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-house-lock" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M7.293 1.5a1 1 0 0 1 1.414 0L11 3.793V2.5a.5.5 0 0 1 .5-.5h1a.5.5 0 0 1 .5.5v3.293l2.354 2.353a.5.5 0 0 1-.708.708L8 2.207l-5 5V13.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 2 13.5V8.207l-.646.647a.5.5 0 1 1-.708-.708z"/>
+                                        <path d="M10 13a1 1 0 0 1 1-1v-1a2 2 0 0 1 4 0v1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zm3-3a1 1 0 0 0-1 1v1h2v-1a1 1 0 0 0-1-1"/>
+                                    </svg>
+                                    Display Lock:
+                                </label>
+                                <input class="form-check-input mt-2 lot-display-lock-checkbox" type="checkbox" name="display_lock" id="displayLockCheckbox" value="1" <?php echo !empty($receiptData['display_lock']) ? 'checked' : ''; ?> <?php echo !empty($receiptData['is_locked']) ? 'disabled' : ''; ?>>
                             </div>
                         </div>
 
@@ -113,6 +126,15 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        const lockCheckbox = document.getElementById('lockCheckbox');
+        const displayLockCheckbox = document.getElementById('displayLockCheckbox');
+        if (lockCheckbox && displayLockCheckbox) {
+            lockCheckbox.addEventListener('change', () => {
+                if (lockCheckbox.checked) displayLockCheckbox.checked = true;
+                displayLockCheckbox.disabled = lockCheckbox.checked;
+            });
+        }
+
         function populateDateCode(select, selectedYear) {
             const startYear = 2017;
             const currentYear = new Date().getFullYear();

@@ -5,6 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once '../db/db.php';
 require_once '../auth/csrf.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 
 // (ACL) Restrict access to admins/managers only
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -32,6 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newLotLocation = !empty(trim($_POST['lot_location'] ?? '')) ? trim($_POST['lot_location']) : null;
         $newProjectName = !empty(trim($_POST['project_name'] ?? '')) ? trim($_POST['project_name']) : null;
         $isLocked = isset($_POST['lock']) ? 1 : 0;
+        // A locked lot is always display-locked, even if a crafted request omits the checkbox.
+        $isDisplayLocked = ($isLocked === 1 || isset($_POST['display_lock'])) ? 1 : 0;
         $newRemarks = trim($_POST['remarks'] ?? '');
 
         if ($receiptId <= 0 || $newQty < 0) {
@@ -55,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->close();
 
         // Step 2: Get product lot details
-        $stmt = $conn->prepare("SELECT product_id, qty_available FROM product_lots WHERE id = ?");
+        $stmt = $conn->prepare("SELECT product_id FROM product_lots WHERE id = ?");
         if ($stmt === false) {
             throw new Exception("Failed to prepare product lot query: " . $conn->error);
         }
@@ -67,14 +70,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $lotData = $result->fetch_assoc();
         $productId = (int)$lotData['product_id'];
-        $currentQtyAvailable = (int)$lotData['qty_available'];
         $stmt->close();
+
+        $productId = (int) $lotData['product_id'];
+        store_lock_products($conn, [$productId]);
+        $stmt = $conn->prepare('SELECT qty_available, `lock`, display_lock FROM product_lots WHERE id = ? FOR UPDATE');
+        $stmt->bind_param('i', $lotId);
+        $stmt->execute();
+        $lotData = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$lotData) throw new Exception('Product lot not found.');
+        $currentQtyAvailable = (int) $lotData['qty_available'];
 
         $qtyDifference = $newQty - $oldQty;
 
         // Prevent negative stock availability in lot
         if (($currentQtyAvailable + $qtyDifference) < 0) {
             throw new Exception("Cannot reduce quantity below what has already been issued from this lot.");
+        }
+
+        $eligibleBefore = store_eligible_physical_qty($conn, $productId);
+        $reservedQty = store_active_reserved_qty($conn, $productId);
+        $oldEligibleQty = ((int) $lotData['lock'] === 0 && (int) $lotData['display_lock'] === 0) ? $currentQtyAvailable : 0;
+        $newEligibleQty = ($isLocked === 0 && $isDisplayLocked === 0) ? ($currentQtyAvailable + $qtyDifference) : 0;
+        $eligibleAfter = $eligibleBefore - $oldEligibleQty + $newEligibleQty;
+        if ($eligibleAfter < $reservedQty) {
+            throw new Exception('This receipt edit would reduce sellable physical stock below active e-commerce reservations.');
         }
 
         // Step 3: Update products table
@@ -100,13 +121,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $updateReceipt->close();
 
         // Step 5: Update product_lots table
-        $updateLot = $conn->prepare("UPDATE product_lots SET qty_received = ?, qty_available = qty_available + ?, purchase_code = ?, vrm_x_code = ?, date_code = ?, lot_location = ?, project_name = ?, `lock` = ? WHERE id = ?");
+        $updateLot = $conn->prepare("UPDATE product_lots SET qty_received = ?, qty_available = qty_available + ?, purchase_code = ?, vrm_x_code = ?, date_code = ?, lot_location = ?, project_name = ?, `lock` = ?, display_lock = ? WHERE id = ?");
         if ($updateLot === false) {
             throw new Exception("Failed to prepare product lot update.");
         }
 
         // ارسال مستقیم مقادیر (حاوی NULL یا string)
-        $updateLot->bind_param("iississii", $newQty, $qtyDifference, $newPurchaseCode, $newVrmXCode, $newDateCode, $newLotLocation, $newProjectName, $isLocked, $lotId);
+        $updateLot->bind_param("iississiii", $newQty, $qtyDifference, $newPurchaseCode, $newVrmXCode, $newDateCode, $newLotLocation, $newProjectName, $isLocked, $isDisplayLocked, $lotId);
 
         if (!$updateLot->execute()) {
             throw new Exception("Failed to update product lot: " . $updateLot->error);
@@ -143,6 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['id'])) {
                 pl.lot_location,
                 pl.project_name,
                 pl.lock AS is_locked,
+                pl.display_lock,
                 p.part_number
             FROM stock_receipts sr
             JOIN product_lots pl ON sr.product_lot_id = pl.id

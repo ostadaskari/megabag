@@ -42,7 +42,7 @@ CREATE TABLE bans (
     user_id INT DEFAULT NULL,
     is_active TINYINT(1) DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    expires_at DATETIME
+    expires_at DATETIME,
 
         CONSTRAINT fk_bans_user
         FOREIGN KEY (user_id)
@@ -199,7 +199,7 @@ CREATE TABLE product_feature_values (
 -- each project has many products a
 CREATE TABLE projects (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT DEFAULT NULL,,  -- New column to link to the users table
+    user_id INT DEFAULT NULL,  -- New column to link to the users table
     project_name VARCHAR(40),
     owner VARCHAR(60),
     designators TEXT,

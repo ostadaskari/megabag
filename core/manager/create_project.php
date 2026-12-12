@@ -6,6 +6,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Include the database connection file
 require_once('../db/db.php');
+require_once __DIR__ . '/store_inventory_guard.php';
 
 // ACL: Allow only manager or admin
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -49,6 +50,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Begin a database transaction to ensure data integrity
         $conn->begin_transaction();
 
+        $selectedLotIds = [];
+        foreach ($products as $productData) {
+            $selectedLotIds[] = (int) ($productData['product_lot_id'] ?? 0);
+        }
+        $selectedLotIds = array_values(array_unique(array_filter($selectedLotIds, fn ($id) => $id > 0)));
+        sort($selectedLotIds, SORT_NUMERIC);
+        $lotLookup = $conn->prepare('SELECT id, product_id FROM product_lots WHERE id = ?');
+        $productByLot = [];
+        foreach ($selectedLotIds as $lotId) {
+            $lotLookup->bind_param('i', $lotId);
+            if (!$lotLookup->execute() || !($lot = $lotLookup->get_result()->fetch_assoc())) {
+                throw new RuntimeException('A selected product lot no longer exists.');
+            }
+            $productByLot[$lotId] = (int) $lot['product_id'];
+        }
+        $lotLookup->close();
+        store_lock_products($conn, array_values($productByLot));
+
+        $lockedLots = [];
+        $lotLock = $conn->prepare('SELECT product_id, qty_available, `lock`, display_lock FROM product_lots WHERE id = ? FOR UPDATE');
+        foreach ($selectedLotIds as $lotId) {
+            $lotLock->bind_param('i', $lotId);
+            if (!$lotLock->execute() || !($lot = $lotLock->get_result()->fetch_assoc())) {
+                throw new RuntimeException('A selected product lot could not be locked.');
+            }
+            $lockedLots[$lotId] = $lot;
+        }
+        $lotLock->close();
+
+        $consumeByProduct = [];
+        $physicalByLot = [];
+        foreach ($products as $productData) {
+            $lotId = (int) ($productData['product_lot_id'] ?? 0);
+            $usedQty = (int) ($productData['used_qty'] ?? 0);
+            if ($lotId < 1 || $usedQty < 1 || !isset($lockedLots[$lotId])) {
+                throw new RuntimeException('Project lot selections and quantities must be valid and positive.');
+            }
+            $lot = $lockedLots[$lotId];
+            if ((int) $lot['lock'] === 1) throw new RuntimeException('A selected product lot is locked.');
+            $physicalByLot[$lotId] = ($physicalByLot[$lotId] ?? 0) + $usedQty;
+            if ((int) $lot['display_lock'] === 0) {
+                $productId = (int) $lot['product_id'];
+                $consumeByProduct[$productId] = ($consumeByProduct[$productId] ?? 0) + $usedQty;
+            }
+        }
+        foreach ($physicalByLot as $lotId => $qty) {
+            if ((int) $lockedLots[$lotId]['qty_available'] < $qty) throw new RuntimeException('A selected lot does not have enough physical stock.');
+        }
+        foreach ($consumeByProduct as $productId => $qty) {
+            store_assert_unreserved_consumption($conn, (int) $productId, (int) $qty);
+        }
+
         // 1. Insert into the projects table
         // NOTE: The database schema provided does not have 'date_code' or 'purchase_code',
         // but the form does. Assuming your actual table structure includes them.
@@ -86,14 +139,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Check if sufficient quantity is available
-            $stmt_check_qty = $conn->prepare("SELECT qty_available, product_id FROM product_lots WHERE id = ?");
-            $stmt_check_qty->bind_param("i", $productLotId);
-            $stmt_check_qty->execute();
-            $result = $stmt_check_qty->get_result();
-            $row = $result->fetch_assoc();
-            $stmt_check_qty->close();
+            $row = $lockedLots[$productLotId] ?? null;
 
-            if (!$row || $row['qty_available'] < $usedQty) {
+            if (!$row || $row['qty_available'] < $usedQty || (int) $row['lock'] === 1) {
                 $errors[] = "Row " . ($index + 1) . ": Insufficient stock. Available: " . ($row['qty_available'] ?? 0);
                 continue;
             }

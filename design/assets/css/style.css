@@ -25,15 +25,31 @@ body {
     height: 100vh;
 }
 :root{
-    --main-text-color:#ebebeb;
-    --main-darktext-color:#333333;
-    --main-bg0-color:#001D4A;
-    --main-bg1-color:#006992;
-    --main-bg2-color:#b5d4e0;
-    --main-hover-color:#ECA400;
-    --main-bgTitle-color:#eca50079;
-    --swal2-confirm-button-background-color: #10a034!important;
-    --swal2-cancel-button-background-color: #db2d2d!important;
+    --color-navy:#101c35;
+    --color-blue:#2457d6;
+    --color-blue-light:#477deb;
+    --color-teal:#13b8a6;
+    --color-page:#f2f5fa;
+    --color-surface:#ffffff;
+    --color-text:#da5c08;
+    --color-muted:#64748b;
+    --color-border:#e3eaf4;
+    --shadow-card:0 8px 24px rgba(16, 28, 53, .07);
+    --shadow-popover:0 14px 36px rgba(16, 28, 53, .16);
+    --radius-card:14px;
+    --radius-control:9px;
+    --transition-ui:180ms ease;
+
+    /* Legacy names retained so existing pages and components keep working. */
+    --main-text-color:#f8fbff;
+    --main-darktext-color:var(--color-text);
+    --main-bg0-color:var(--color-navy);
+    --main-bg1-color:#1d477d;
+    --main-bg2-color:#e8eef8;
+    --main-hover-color:var(--color-teal);
+    --main-bgTitle-color:rgba(19, 184, 166, .16);
+    --swal2-confirm-button-background-color:#168b78;
+    --swal2-cancel-button-background-color:#d94b58;
 }
 li{
     list-style: none;

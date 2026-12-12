@@ -42,7 +42,8 @@ error_log('========================================');
         $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', str_replace('/', '-', $pn))));
 
         $mfg = trim($_POST['mfg'] ?? '');
-        $qty = (int) ($_POST['qty'] ?? 0);
+        // Physical inventory is maintained in product_lots; new catalog products start at zero.
+        $qty = 0;
         $company_cmt = trim($_POST['company_cmt'] ?? '');
         $user_id = $_SESSION['user_id'] ?? null;
         $category_id = (int) ($_POST['category_id'] ?? 0);
@@ -74,8 +75,8 @@ error_log('========================================');
 
         if ($is_update) {
             // It's an update. Prepare the UPDATE statement.
-            $stmt = $conn->prepare("UPDATE products SET part_number = ?, slug = ?, mfg = ?, qty = ?, company_cmt = ?, user_id = ?, category_id = ?, location = ?, status = ? WHERE id = ?");
-            $stmt->bind_param("sssisiissi", $pn, $slug, $mfg, $qty, $company_cmt, $user_id, $category_id, $location, $status, $product_id);
+            $stmt = $conn->prepare("UPDATE products SET part_number = ?, slug = ?, mfg = ?, company_cmt = ?, user_id = ?, category_id = ?, location = ?, status = ? WHERE id = ?");
+            $stmt->bind_param("ssssiissi", $pn, $slug, $mfg, $company_cmt, $user_id, $category_id, $location, $status, $product_id);
         } else {
             // It's a new product. Prepare the INSERT statement.
             $stmt = $conn->prepare("INSERT INTO products (part_number, slug, mfg, qty, company_cmt, user_id, category_id, location, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");

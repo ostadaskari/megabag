@@ -6,6 +6,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Include the database connection file
 require_once '../db/db.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 
 // ACL: Allow only manager or admin
 if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'manager')) {
@@ -85,6 +86,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($errors)) {
         try {
             $conn->begin_transaction();
+
+            $currentBefore = [];
+            $stmt_before = $conn->prepare('SELECT product_lot_id, used_qty FROM project_products WHERE project_id = ?');
+            $stmt_before->bind_param('i', $projectId);
+            $stmt_before->execute();
+            $beforeResult = $stmt_before->get_result();
+            while ($before = $beforeResult->fetch_assoc()) $currentBefore[(int) $before['product_lot_id']] = (int) $before['used_qty'];
+            $stmt_before->close();
+
+            $submittedByLot = [];
+            foreach ($products_submitted as $productData) {
+                $lotId = (int) ($productData['product_lot_id'] ?? 0);
+                $qty = (int) ($productData['used_qty'] ?? 0);
+                if ($lotId < 1 || $qty < 0) throw new RuntimeException('Invalid project lot or quantity submitted.');
+                $submittedByLot[$lotId] = $qty;
+            }
+            $allLotIds = array_values(array_unique(array_merge(array_keys($currentBefore), array_keys($submittedByLot))));
+            sort($allLotIds, SORT_NUMERIC);
+            $productByLot = [];
+            $lotLookup = $conn->prepare('SELECT id, product_id FROM product_lots WHERE id = ?');
+            foreach ($allLotIds as $lotId) {
+                $lotLookup->bind_param('i', $lotId);
+                if (!$lotLookup->execute() || !($lot = $lotLookup->get_result()->fetch_assoc())) {
+                    throw new RuntimeException('A project lot no longer exists.');
+                }
+                $productByLot[$lotId] = (int) $lot['product_id'];
+            }
+            $lotLookup->close();
+            store_lock_products($conn, array_values($productByLot));
+
+            $lockedLots = [];
+            $lotLock = $conn->prepare('SELECT product_id, qty_available, `lock`, display_lock FROM product_lots WHERE id = ? FOR UPDATE');
+            foreach ($allLotIds as $lotId) {
+                $lotLock->bind_param('i', $lotId);
+                if (!$lotLock->execute() || !($lot = $lotLock->get_result()->fetch_assoc())) {
+                    throw new RuntimeException('A project lot could not be locked.');
+                }
+                $lockedLots[$lotId] = $lot;
+            }
+            $lotLock->close();
+
+            $consumeByProduct = [];
+            foreach ($allLotIds as $lotId) {
+                $difference = (int) ($submittedByLot[$lotId] ?? 0) - (int) ($currentBefore[$lotId] ?? 0);
+                if ($difference <= 0) continue;
+                $lot = $lockedLots[$lotId];
+                if ((int) $lot['lock'] === 1 || (int) $lot['qty_available'] < $difference) {
+                    throw new RuntimeException('A project lot cannot cover its increased consumption.');
+                }
+                if ((int) $lot['display_lock'] === 0) {
+                    $productId = (int) $lot['product_id'];
+                    $consumeByProduct[$productId] = ($consumeByProduct[$productId] ?? 0) + $difference;
+                }
+            }
+            foreach ($consumeByProduct as $productId => $qty) {
+                store_assert_unreserved_consumption($conn, (int) $productId, (int) $qty);
+            }
 
             // 1. Update the main projects table using the 'id' column
             $stmt_update_project = $conn->prepare("UPDATE projects SET project_name = ?, owner = ?, status = ?, designators = ?, updated_at = ? WHERE id = ?");

@@ -1,5 +1,6 @@
 <?php
 require_once '../db/db.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -32,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         try {
             // Step 1: Get original quantity, product lot ID, and product details 
             $stmt = $conn->prepare("
-                SELECT si.qty_issued, si.product_lot_id, pl.product_id 
+                SELECT si.qty_issued, si.product_lot_id, si.store_fulfillment_allocation_id, pl.product_id 
                 FROM stock_issues si 
                 JOIN product_lots pl ON si.product_lot_id = pl.id 
                 WHERE si.id = ?
@@ -48,10 +49,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $productId = $originalData['product_id'];
             $productLotId = $originalData['product_lot_id']; // <-- Retrieved lot ID
             $stmt->close();
+            if (!empty($originalData['store_fulfillment_allocation_id'])) {
+                throw new Exception('E-commerce fulfillment issues are immutable; use an authorized fulfillment correction workflow.');
+            }
+
+            store_lock_products($conn, [(int) $productId]);
 
             // Calculate the difference: (New Issued Qty - Original Issued Qty)
             // If positive, stock decreases. If negative, stock increases (returned).
             $qtyDifference = $newQty - $originalQty;
+
+            if ($qtyDifference > 0) {
+                $lotLock = $conn->prepare('SELECT qty_available, `lock`, display_lock FROM product_lots WHERE id = ? FOR UPDATE');
+                $lotLock->bind_param('i', $productLotId);
+                $lotLock->execute();
+                $lotState = $lotLock->get_result()->fetch_assoc();
+                $lotLock->close();
+                if (!$lotState || (int) $lotState['lock'] === 1 || (int) $lotState['qty_available'] < $qtyDifference) {
+                    throw new Exception('The lot cannot cover the additional issue quantity.');
+                }
+                if ((int) $lotState['display_lock'] === 0) {
+                    store_assert_unreserved_consumption($conn, (int) $productId, $qtyDifference);
+                }
+            }
 
             // Step 2: Update the products table (total quantity)
             $updateProductStmt = $conn->prepare("UPDATE products SET qty = qty - ? WHERE id = ?");
@@ -63,9 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
             // Step 2.5: Update the product_lots table (qty_available)
             // Subtracting the difference achieves the correct result for both increases and decreases.
-            $updateLotStmt = $conn->prepare("UPDATE product_lots SET qty_available = qty_available - ? WHERE id = ?");
-            $updateLotStmt->bind_param("ii", $qtyDifference, $productLotId);
-            if (!$updateLotStmt->execute()) {
+            $updateLotStmt = $conn->prepare("UPDATE product_lots SET qty_available = qty_available - ? WHERE id = ? AND qty_available >= ?");
+            $updateLotStmt->bind_param("iii", $qtyDifference, $productLotId, $qtyDifference);
+            if (!$updateLotStmt->execute() || ($qtyDifference > 0 && $updateLotStmt->affected_rows !== 1)) {
                 throw new Exception("Failed to update product lot available quantity.");
             }
             $updateLotStmt->close();
@@ -107,7 +127,7 @@ if (isset($_GET['id'])) {
         // Query to get all necessary data for the form
         $stmt = $conn->prepare("
             SELECT 
-                si.id, si.qty_issued, si.remarks,
+                si.id, si.qty_issued, si.remarks, si.store_fulfillment_allocation_id,
                 pl.id AS product_lot_id, pl.x_code, pl.qty_available,
                 p.part_number,
                 u.id AS user_id, u.name, u.nickname

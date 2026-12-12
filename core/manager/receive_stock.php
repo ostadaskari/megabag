@@ -1,6 +1,7 @@
 <?php
 require_once '../db/db.php';
 require_once '../auth/csrf.php'; // This file contains the validate_csrf_token function
+require_once __DIR__ . '/store_inventory_guard.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -53,6 +54,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['products']) && is_arr
         $products = $_POST['products'];
         $user_id = $_SESSION['user_id'];
 
+        $productIds = [];
+        foreach ($products as $productRow) $productIds[] = (int) ($productRow['product_id'] ?? 0);
+        store_lock_products($conn, $productIds);
+
         foreach ($products as $index => $p) {
             $product_id    = isset($p['product_id']) ? (int)$p['product_id'] : 0;
             $qty_received  = isset($p['qty_received']) ? (int)$p['qty_received'] : 0;
@@ -62,6 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['products']) && is_arr
             $lot_location  = !empty($p['lot_location']) ? $p['lot_location'] : null;
             $project_name  = !empty($p['project_name']) ? $p['project_name'] : null;
             $lock          = isset($p['lock']) ? 1 : 0;
+            // A locked lot must always be hidden from storefront availability.
+            $display_lock  = ($lock === 1 || isset($p['display_lock'])) ? 1 : 0;
             $remarks       = trim($p['remarks'] ?? '');
 
             // Validate inputs
@@ -78,14 +85,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['products']) && is_arr
             // Insert into product_lots
             $stmt = $conn->prepare("
                 INSERT INTO product_lots 
-                (product_id, user_id, purchase_code, x_code, vrm_x_code, qty_received, qty_available, date_code, lot_location, project_name, `lock`) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (product_id, user_id, purchase_code, x_code, vrm_x_code, qty_received, qty_available, date_code, lot_location, project_name, `lock`, display_lock) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             if ($stmt === false) {
                 throw new Exception("Failed to prepare product_lots statement: " . $conn->error);
             }
             $stmt->bind_param(
-                "iisssiiissi",
+                "iisssiiissii",
                 $product_id,
                 $user_id,
                 $purchase_code,
@@ -96,7 +103,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['products']) && is_arr
                 $date_code,
                 $lot_location,
                 $project_name,
-                $lock
+                $lock,
+                $display_lock
             );
             if (!$stmt->execute()) {
                 throw new Exception("Row " . ($index + 1) . ": Failed to insert into product_lots. (" . $stmt->error . ")");

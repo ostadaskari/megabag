@@ -1,5 +1,6 @@
 <?php
 require_once '../db/db.php';
+require_once __DIR__ . '/store_inventory_guard.php';
 
 // Check if a session has already been started before starting a new one.
 if (session_status() === PHP_SESSION_NONE) {
@@ -20,6 +21,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'delete') {
     $transaction_successful = true;
 
     try {
+        $productIds = [];
+        $stmt_product_ids = $conn->prepare('SELECT DISTINCT pl.product_id FROM project_products pp JOIN product_lots pl ON pp.product_lot_id = pl.id WHERE pp.project_id = ? ORDER BY pl.product_id');
+        $stmt_product_ids->bind_param('i', $projectId);
+        $stmt_product_ids->execute();
+        $idsResult = $stmt_product_ids->get_result();
+        while ($idRow = $idsResult->fetch_assoc()) $productIds[] = (int) $idRow['product_id'];
+        $stmt_product_ids->close();
+        store_lock_products($conn, $productIds);
+
         // --- Step 1: Return quantities to products and product_lots tables ---
         // Get the used_qty and product_lot_id for all products associated with the project.
         // We join with product_lots to get the product_id needed for the main products table update.
@@ -28,6 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_POST['action'] === 'delete') {
             FROM project_products AS pp
             JOIN product_lots AS pl ON pp.product_lot_id = pl.id
             WHERE pp.project_id = ?
+            ORDER BY pl.product_id, pl.id
+            FOR UPDATE
         ");
         if (!$stmt_get_products) {
             throw new Exception("Prepare statement failed for fetching project products.");
