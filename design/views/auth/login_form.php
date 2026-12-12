@@ -6,8 +6,8 @@
     <title>Login</title>
     <link rel="icon" href="../../design/assets/img/Logo-main.png" type="image/png">
     <!-- link CSS -->
-    <link rel="stylesheet" href="../../design/assets/css/style.css" />
-        <link rel="stylesheet" href="../../design/assets/css/login.css" />
+<link rel="stylesheet" href="../../design/assets/css/style.css?v=<?= filemtime(__DIR__ . '/../../assets/css/style.css') ?>" />
+<link rel="stylesheet" href="../../design/assets/css/login.css?v=<?= filemtime(__DIR__ . '/../../assets/css/login.css') ?>" />
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 

@@ -7,8 +7,8 @@
     <title>Registration</title>
 
     <!-- link CSS -->
-    <link rel="stylesheet" href="design/assets/css/style.css" />
-    <link rel="stylesheet" href="design/assets/css/register.css" />
+<link rel="stylesheet" href="design/assets/css/style.css?v=<?= filemtime(__DIR__ . '/../../assets/css/style.css') ?>" />
+<link rel="stylesheet" href="design/assets/css/register.css?v=<?= filemtime(__DIR__ . '/../../assets/css/register.css') ?>" />
     <link rel="icon" href="design/assets/img/Logo-main.png" type="image/png">
     <script src="design/assets/js/sweetalert2.js"></script>
 </head>

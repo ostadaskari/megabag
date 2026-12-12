@@ -31,7 +31,8 @@ body {
     --color-teal:#13b8a6;
     --color-page:#f2f5fa;
     --color-surface:#ffffff;
-    --color-text:#da5c08;
+    --color-text:#0a032c;
+    --color-text2:#c00e0e;
     --color-muted:#64748b;
     --color-border:#e3eaf4;
     --shadow-card:0 8px 24px rgba(16, 28, 53, .07);
