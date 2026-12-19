@@ -3,9 +3,6 @@ ini_set('session.gc_maxlifetime', 7500); // Match your 2 hours
 session_start();
 ob_start();
 
-// Include the database connection
-require_once('../db/db.php');
-
 // Set the session timeout duration in seconds
 $session_timeout = 7200;
 
@@ -32,6 +29,9 @@ if (!isset($_SESSION['user_id'])) {
     header("Location: ../auth/login.php");
     exit;
 }
+
+// Reuse this connection in the included dashboard page.
+require_once('../db/db.php');
 
 // --- NEW BLOCK: Check if the user is blocked by admin ---
 try {
@@ -89,6 +89,7 @@ $allowed_pages = [
     'receive_csv' => '../csv/receive_csv.php',
     'stock_issue' => '../manager/stock_issue.php',
     'store_fulfillment' => '../manager/store_fulfillment.php',
+    'store_reservations' => '../manager/store_reservations.php',
     'list_issues' => '../manager/list_issues.php',
     'create_product' => '../manager/create_product.php', 
     'create_project' => '../manager/create_project.php', 

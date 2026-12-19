@@ -4,7 +4,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-include '../db/db.php';
+require_once '../db/db.php';
 
 
 // Query to get the total number of products

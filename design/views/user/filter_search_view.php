@@ -1,420 +1,344 @@
-<div class="container-fluid px-0">
-    <div class="row">
-        <aside class="col-12 col-md-3" >
-            <div class="d-flex flex-row align-items-center justify-content-between titleTop">
-                <h2 class="d-flex align-items-center">
-                <svg width="22" height="22" fill="currentColor" class="bi bi-funnel mx-1 me-2" viewBox="0 0 16 16">
-                    <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5zm1 .5v1.308l4.372 4.858A.5.5 0 0 1 7 8.5v5.306l2-.666V8.5a.5.5 0 0 1 .128-.334L13.5 3.308V2z"/>
-                </svg>    
-                Filter Search</h2>
-            </div>
-            <div class="filters-panel" style="position: sticky;"> 
-                <div class="mb-2">
-                    <select id="category-select" class="form-select">
-                        <option value="">-- Select Category --</option>
-                        <?php if (!empty($categories)): ?>
-                            <?php foreach ($categories as $cat): ?>
-                                <option value="<?= htmlspecialchars($cat['id']) ?>">
-                                    <?= htmlspecialchars($cat['name']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
+<?php
+$categoryJson = json_encode($categories, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+?>
+<div class="container-fluid px-0 store-search-page">
+    <div class="store-search-title"><h2>Filter Search</h2><p>Browse categories and refine matching products.</p></div>
+    <div class="row g-3">
+        <aside class="col-12 col-lg-3">
+            <section class="store-search-panel" aria-label="Product filters">
+                <h3>Categories</h3>
+                <div class="store-category-picker">
+                    <button id="category-tree-trigger" class="store-category-trigger" type="button" aria-expanded="false" aria-controls="category-tree">
+                        <span id="selected-category">Select a category to begin</span><span class="store-category-trigger-icon" aria-hidden="true">⌄</span>
+                    </button>
+                    <nav id="category-tree" class="store-category-tree" aria-label="Categories" hidden></nav>
+                    <div id="category-tree-message" class="store-category-message" aria-live="polite" hidden></div>
+                </div>
+                <div class="store-search-controls">
+                    <label for="product-query">Search products</label>
+                    <input id="product-query" class="form-control" type="search" maxlength="120" placeholder="Part number or manufacturer">
+                    <label for="sort-products">Sort by</label>
+                    <select id="sort-products" class="form-select">
+                        <option value="part_number">Part number</option><option value="newest">Newest</option><option value="quantity">Quantity</option>
                     </select>
                 </div>
-
-                <div id="dynamic-filters"></div>
-                <button id="search-btn" class="btn btn-primary w-100">Search</button>
-            </div>
+                <div id="dynamic-filters" class="store-feature-filters"></div>
+                <div class="store-filter-actions"><button id="search-btn" class="btn btn-primary" type="button">Apply filters</button><button id="clear-filters" class="btn btn-outline-secondary" type="button">Clear</button></div>
+            </section>
         </aside>
-
-        <main class="col-12 col-md-9 pl-2">
-            <div class="d-flex flex-row align-items-center justify-content-between titleTop">
-                <h2 class="d-flex align-items-center">
-                <svg width="22" height="22" fill="currentColor" class="bi bi-list-columns mx-1 me-2" viewBox="0 0 16 16">
-                    <path fill-rule="evenodd" d="M0 .5A.5.5 0 0 1 .5 0h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 0 .5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2A.5.5 0 0 1 .5 2h8a.5.5 0 0 1 0 1h-8a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2A.5.5 0 0 1 .5 4h10a.5.5 0 0 1 0 1H.5a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2A.5.5 0 0 1 .5 6h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2A.5.5 0 0 1 .5 8h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5m-13 2a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H.5a.5.5 0 0 1-.5-.5m13 0a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5"/>
-                </svg>    
-                Search Results</h2>
-            </div>
-            <div class="results-panel">
-                
-                <div class="d-flex justify-content-end mb-2">
-                    <button id="listViewBtn" class="btn btn-secondary ">List View</button>
-                    <button id="tableViewBtn" class="btn btn-outline-secondary ml-2">Table View</button>
-                </div>
-
-                <div id="loader" class="loader" style="display: none;">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                </div>
-
-                <div id="product-list" class="row"></div>
-                <div id="product-table-container" class="table-responsive fixed-table-container border rounded shadow-sm bg-light p-1" style="display: none;max-height: 65vh; overflow: auto;"></div>
-            </div>
+        <main class="col-12 col-lg-9">
+            <section class="store-results-panel" aria-label="Search results">
+                <div class="store-results-heading"><h2>Search Results</h2><div class="store-view-toggle"><button id="listViewBtn" class="btn btn-secondary" type="button" aria-pressed="true">List</button><button id="tableViewBtn" class="btn btn-outline-secondary" type="button" aria-pressed="false">Table</button></div></div>
+                <div id="search-status" class="store-search-status" aria-live="polite">Choose a category to see products.</div>
+                <div id="product-list" class="row g-3"></div><div id="product-table-container" class="table-responsive" hidden></div>
+                <nav id="results-pagination" class="store-pagination" aria-label="Results pages"></nav>
+            </section>
         </main>
     </div>
 </div>
-
-<!-- teeeeeeeeeeeeeeeeest -->
-
 <script>
-    const categoryEl = document.getElementById("category-select");
-    const filtersEl = document.getElementById("dynamic-filters");
-    const searchBtn = document.getElementById("search-btn");
-    const loaderEl = document.getElementById("loader");
-    const productListEl = document.getElementById("product-list");
-    const productTableContainerEl = document.getElementById("product-table-container");
-    const listViewBtn = document.getElementById("listViewBtn");
-    const tableViewBtn = document.getElementById("tableViewBtn");
+(() => {
+    'use strict';
+    const categories = <?= $categoryJson ?: '[]' ?>;
+    const categoryLoadFailed = <?= !empty($categoryLoadError) ? 'true' : 'false' ?>;
+    const tree = document.getElementById('category-tree');
+    const treeTrigger = document.getElementById('category-tree-trigger');
+    const treeMessage = document.getElementById('category-tree-message');
+    const filters = document.getElementById('dynamic-filters');
+    const list = document.getElementById('product-list');
+    const table = document.getElementById('product-table-container');
+    const status = document.getElementById('search-status');
+    const pagination = document.getElementById('results-pagination');
+    const queryInput = document.getElementById('product-query');
+    const sortInput = document.getElementById('sort-products');
+    let selectedCategory = 0;
+    let currentPage = 1;
+    let featureDefinitions = [];
+    let responseController = null;
+    let requestNumber = 0;
+    let products = [];
+    let viewMode = 'list';
 
-    let currentView = 'list';
-    let productsData = [];
+    const safeText = value => String(value ?? '');
+    const node = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = safeText(text); return el; };
 
-    function showLoader(isVisible) {
-        loaderEl.style.display = isVisible ? 'flex' : 'none';
-        if (isVisible) {
-            productListEl.style.display = 'none';
-            productTableContainerEl.style.display = 'none';
-        } else {
-            if (currentView === 'list') {
-                productListEl.style.display = 'flex';
-                productTableContainerEl.style.display = 'none';
-            } else {
-                productListEl.style.display = 'none';
-                productTableContainerEl.style.display = 'block';
-            }
+    function renderTree() {
+        tree.replaceChildren();
+        treeMessage.hidden = true;
+        if (!categories.length) {
+            tree.append(node('p', 'store-category-empty', 'No categories are available.'));
+            return;
         }
-    }
-
-    function renderProductsAsList(products) {
-        let html = '';
-        if (products.length === 0) {
-            html = "<p class='text-center text-muted mt-3'>No products found.</p>";
-        } else {
-            products.forEach((p, i) => {
-                const featureHtml = (p.features && p.features.length > 0) ?
-                    `<label class="form-label bg-light py-2 w-98 rounded">Features:</label>
-                    <ul class="list-unstyled">
-                        ${p.features.map(f => `<li class="mb-2"><strong>${f.name}:</strong> ${f.value} ${f.unit || ''}</li>`).join('')}
-                    </ul>` : '';
-
-                const lotHtml = (p.lots && p.lots.length > 0) ?
-                    `<label class="form-label bg-light py-2 w-98 rounded">Lots:</label>
-                        <ul class="list-unstyled">
-                            ${p.lots.map(l => `
-                                <li>
-                                    <div class="card card-body mb-2 bg-light p-2">
-                                        <div class="row align-items-center">
-                                            <div class="col-6 my-1"><strong>X-Code:</strong></div>
-                                            <div class="col-6 my-1">${l.x_code}</div>
-
-                                            <div class="col-6 my-1"><strong>Available Qty:</strong></div>
-                                            <div class="col-6 my-1">${l.qty_available}</div>
-
-                                            <div class="col-6 my-1"><strong>Date Code:</strong></div>
-                                            <div class="col-6 my-1">${l.date_code || 'N/A'}</div>
-
-                                            <div class="col-6 my-1"><strong>Location:</strong></div>
-                                            <div class="col-6 my-1">${l.lot_location || 'N/A'}</div>
-
-                                            <div class="col-6 my-1"><strong>Project:</strong></div>
-                                            <div class="col-6 my-1">${l.project_name || 'N/A'}</div>
-
-                                            <div class="col-6 my-1"><strong>Lock:</strong></div>
-                                            <div class="col-6 my-1 d-flex align-items-center gap-2">
-                                                ${l.lock 
-                                                    ? `<svg  width="18" height="18" fill="#FF0000" class="bi bi-lock-fill" viewBox="0 0 16 16">
-                                                        <path fill-rule="evenodd" d="M8 0a4 4 0 0 1 4 4v2.05a2.5 2.5 0 0 1 2 2.45v5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 13.5v-5a2.5 2.5 0 0 1 2-2.45V4a4 4 0 0 1 4-4m0 1a3 3 0 0 0-3 3v2h6V4a3 3 0 0 0-3-3"/>
-                                                    </svg> Locked`
-                                                    : `<svg  width="18" height="18" fill="green" class="bi bi-unlock-fill" viewBox="0 0 16 16">
-                                                        <path fill-rule="evenodd" d="M12 0a4 4 0 0 1 4 4v2.5h-1V4a3 3 0 1 0-6 0v2h.5A2.5 2.5 0 0 1 12 8.5v5A2.5 2.5 0 0 1 9.5 16h-7A2.5 2.5 0 0 1 0 13.5v-5A2.5 2.5 0 0 1 2.5 6H8V4a4 4 0 0 1 4-4"/>
-                                                    </svg> Unlocked`}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </li>
-                            `).join('')}
-                        </ul>` : '';
-
-
-                html += `
-                <div class="col-12 mb-2">
-                    <div class="product-card">
-                        <div class="product-card-header d-flex align-items-center">
-                            <span class="me-2">${i + 1}.</span>
-                            <h5 class="mb-0 text-white">${p.part_number}</h5>
-                        </div>
-                        <div class="product-card-body">
-                            <div class="row g-4">
-                                <div class="col-md-6">
-
-                                    <p class="mb-2"><strong>Manufacturer:</strong> ${p.mfg || "N/A"}</p>
-                                    <p class="mb-2"><strong>Quantity:</strong> ${p.qty}</p>
-                                    <p class="mb-2"><strong>Status:</strong> ${p.status}</p>
-                                    <p> ${featureHtml}</p>
-                                </div>
-                                <div class="col-md-6">
-                                    
-                                    ${lotHtml}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                `;
-            });
-        }
-        productListEl.innerHTML = html;
-        productTableContainerEl.innerHTML = '';
-        productListEl.style.display = 'flex';
-        productTableContainerEl.style.display = 'none';
-    }
-    
-    // --- UPDATED FUNCTION ---
-    function renderProductsAsTable(products) {
-        let tableHtml = '';
-        if (products.length === 0) {
-            tableHtml = "<p class='text-center text-muted mt-3'>No products found.</p>";
-        } else {
-            tableHtml = `
-            <table class="table table-bordered table-striped table-hover mb-0 text-center">
-                <thead class="table-primary">
-                    <tr>
-                        <th scope="col">#</th>
-                        <th scope="col">Part Number</th>
-
-                        <th scope="col">Features</th>
-                        <th scope="col">Quantity</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Lots</th>
-                    </tr>
-                </thead>
-                <tbody>
-            `;
-            
-            products.forEach((p, i) => {
-                const featureHtml = (p.features && p.features.length > 0) ?
-                    p.features.map(f => `<strong>${f.name}:</strong> ${f.value} ${f.unit || ''}`).join('<br>') : 'N/A';
-                
-                // Button now targets the row's ID directly
-                const lotsButtonHtml = (p.lots && p.lots.length > 0)
-                ? `<button class="btn btn-sm btn-info view-lots-btn" style="width: 79px;"
-                            data-target="lots-row-${p.id}"
-                            aria-controls="lots-row-${p.id}"
-                            aria-expanded="false">View Lots</button>`
-                : 'N/A';
-
-                tableHtml += `
-                <tr id="product-row-${p.id}">
-                    <th scope="row">${i + 1}</th>
-                    <td>${p.part_number}</td>
-
-                    <td>${featureHtml}</td>
-                    <td>${p.qty}</td>
-                    <td>${p.status}</td>
-                    <td>${lotsButtonHtml}</td>
-                </tr>
-                `;
-            if (p.lots && p.lots.length > 0) {
-                const lotSubtableHtml = `
-                    <div class="card card-body">
-                        <h6>Lots for ${p.part_number}</h6>
-                        <table class="table table-sm lot-subtable table-bordered">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>X-Code</th>
-                                    <th>Available Qty</th>
-                                    <th>Date Code</th>
-                                    <th>Location</th>
-                                    <th>Project</th>
-                                    <th>Lock</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${p.lots.map(l => `
-                                    <tr>
-                                        <td>${l.x_code}</td>
-                                        <td>${l.qty_available}</td>
-                                        <td>${l.date_code || 'N/A'}</td>
-                                        <td>${l.lot_location || 'N/A'}</td>
-                                        <td>${l.project_name || 'N/A'}</td>
-                                        <td>
-                                            ${l.lock 
-                                                ? `<svg width="16" height="16" fill="#FF0000" class="bi bi-lock-fill" viewBox="0 0 16 16">
-                                                    <path fill-rule="evenodd" d="M8 0a4 4 0 0 1 4 4v2.05a2.5 2.5 0 0 1 2 2.45v5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 13.5v-5a2.5 2.5 0 0 1 2-2.45V4a4 4 0 0 1 4-4m0 1a3 3 0 0 0-3 3v2h6V4a3 3 0 0 0-3-3"/>
-                                                </svg>`
-                                                : `<svg width="16" height="16" fill="green" class="bi bi-unlock-fill" viewBox="0 0 16 16">
-                                                    <path fill-rule="evenodd" d="M12 0a4 4 0 0 1 4 4v2.5h-1V4a3 3 0 1 0-6 0v2h.5A2.5 2.5 0 0 1 12 8.5v5A2.5 2.5 0 0 1 9.5 16h-7A2.5 2.5 0 0 1 0 13.5v-5A2.5 2.5 0 0 1 2.5 6H8V4a4 4 0 0 1 4-4"/>
-                                                </svg>`}
-                                        </td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                    </div>`;
-
-                // The row itself gets the 'collapse' class and the target ID
-                tableHtml += `<tr id="lots-row-${p.id}" class="lots-row" style="display:none;"><td colspan="7">${lotSubtableHtml}</td></tr>`;
-            }
-
-            });
-            tableHtml += `</tbody></table>`;
-        }
-        productTableContainerEl.innerHTML = tableHtml;
-        productListEl.innerHTML = '';
-        productTableContainerEl.style.display = 'block';
-        productListEl.style.display = 'none';
-
-        // --- UPDATED AND SIMPLIFIED CLICK HANDLER ---
-        // One-time, delegated click handler for any "View Lots" button
-        productTableContainerEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('.view-lots-btn');
-        if (!btn) return;
-
-        const targetId = btn.getAttribute('data-target');
-        if (!targetId) return;
-
-        const row = document.getElementById(targetId);
-        if (!row) return;
-
-        const isHidden = row.style.display === '' || row.style.display === 'none';
-        row.style.display = isHidden ? 'table-row' : 'none';
-
-        btn.setAttribute('aria-expanded', String(isHidden));
-        btn.textContent = isHidden ? 'Hide Lots' : 'View Lots';
+        const byParent = new Map();
+        const ids = new Set(categories.map(c => Number(c.id)));
+        categories.forEach(category => {
+            const parent = Number(category.parent_id || 0);
+            if (!byParent.has(parent)) byParent.set(parent, []);
+            byParent.get(parent).push(category);
         });
-    }
-
-    function renderCurrentProducts() {
-        if (currentView === 'table') {
-            renderProductsAsTable(productsData);
-        } else {
-            renderProductsAsList(productsData);
+        const parentPath = new Set();
+        let current = categories.find(c => Number(c.id) === selectedCategory);
+        while (current && current.parent_id && !parentPath.has(Number(current.id))) {
+            parentPath.add(Number(current.id));
+            current = categories.find(c => Number(c.id) === Number(current.parent_id));
         }
+        const visited = new Set();
+        const build = (items, depth, ancestors) => {
+            const ul = node('ul', 'store-category-list');
+            for (const category of items || []) {
+                const id = Number(category.id);
+                if (!id || visited.has(id) || ancestors.has(id)) continue;
+                visited.add(id);
+                const li = node('li', 'store-category-item');
+                li.style.setProperty('--category-depth', String(depth));
+                const row = node('div', 'store-category-row' + (id === selectedCategory ? ' is-selected' : ''));
+                const descendants = byParent.get(id) || [];
+                if (descendants.length) {
+                    const toggle = node('button', 'store-category-toggle', parentPath.has(id) ? '−' : '+');
+                    toggle.type = 'button'; toggle.setAttribute('aria-expanded', String(parentPath.has(id)));
+                    toggle.setAttribute('aria-label', (parentPath.has(id) ? 'Collapse ' : 'Expand ') + safeText(category.name));
+                    row.append(toggle);
+                } else row.append(node('span', 'store-category-spacer'));
+                const choose = node('button', 'store-category-choice', category.name);
+                choose.type = 'button'; choose.dataset.categoryId = String(id);
+                choose.setAttribute('aria-current', id === selectedCategory ? 'true' : 'false');
+                row.append(choose); li.append(row);
+                if (descendants.length) {
+                    const childPath = new Set(ancestors); childPath.add(id);
+                    const childTree = build(descendants, depth + 1, childPath);
+                    childTree.hidden = !parentPath.has(id);
+                    li.append(childTree);
+                }
+                ul.append(li);
+            }
+            return ul;
+        };
+        const roots = categories.filter(c => !c.parent_id || !ids.has(Number(c.parent_id)));
+        const rootTree = build(roots, 0, new Set()); tree.append(rootTree);
+        for (const category of categories) if (!visited.has(Number(category.id))) tree.append(build([category], 0, new Set()));
     }
 
-    // Handle view toggle buttons manually
-    listViewBtn.addEventListener('click', () => {
-        currentView = 'list';
-        renderCurrentProducts();
-        listViewBtn.classList.remove('btn-outline-secondary');
-        listViewBtn.classList.add('btn-secondary');
-        tableViewBtn.classList.remove('btn-secondary');
-        tableViewBtn.classList.add('btn-outline-secondary');
-    });
+    function captureFilters() {
+        return Object.fromEntries([...filters.querySelectorAll('[name]')].map(input => [input.name, input.value]));
+    }
 
-    tableViewBtn.addEventListener('click', () => {
-        currentView = 'table';
-        renderCurrentProducts();
-        tableViewBtn.classList.remove('btn-outline-secondary');
-        tableViewBtn.classList.add('btn-secondary');
-        listViewBtn.classList.remove('btn-secondary');
-        listViewBtn.classList.add('btn-outline-secondary');
-    });
-
-    categoryEl.addEventListener("change", () => {
-        const catId = categoryEl.value;
-        filtersEl.innerHTML = "";
-        productListEl.innerHTML = "";
-        productTableContainerEl.innerHTML = "";
-        productsData = [];
-        if (!catId) return;
-        
-        showLoader(true);
-        fetch(`../ajax/filter_search_ajax.php?category_id=${catId}`)
-            .then(res => res.json())
-            .then(data => {
-                if (!data.features) return;
-                data.features.forEach(f => {
-                    const filterBox = document.createElement("div");
-                    filterBox.className = "mb-3";
-
-                    let inputHtml = "";
-                    const inputName = `feature_${f.id}`;
-                    const unitName = `feature_${f.id}_unit`;
-
-                    if (f.data_type === "decimal(15,7)") {
-                        let unitHtml = "";
-                        if (f.unit) {
-                            const units = f.unit.split(",").map(u => u.trim()).filter(Boolean);
-                            unitHtml = `<select name="${unitName}" class="form-select w-25">
-                                <option value="">Unit</option>
-                                ${units.map(u => `<option value="${u}">${u}</option>`).join('')}
-                            </select>`;
-                        }
-                        inputHtml = `<div class="d-flex gap-2">
-                                            <input type="number" step="any" name="${inputName}" class="form-control" placeholder="Enter value">
-                                            ${unitHtml}
-                                        </div>`;
-                    } else if (f.data_type === "varchar(50)" || f.data_type === "TEXT") {
-                        inputHtml = `<input type="text" name="${inputName}" class="form-control" placeholder="Enter text">`;
-                    } else if (f.data_type === "boolean") {
-                        // RE-ADDED BOOLEAN FILTER UI
-                        inputHtml = `<select name="${inputName}" class="form-select">
-                                            <option value="">--Any--</option>
-                                            <option value="true">Yes</option>
-                                            <option value="false">No</option>
-                                        </select>`;
-                    } else if (f.data_type === "multiselect") {
-                        try {
-                            const meta = JSON.parse(f.metadata || "{}");
-                            if (meta.options) {
-                                inputHtml = `<select name="${inputName}" class="form-select">
-                                                <option value="">--Any--</option>
-                                                ${meta.options.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
-                                            </select>`;
-                            }
-                        } catch (e) {
-                            console.error("Invalid metadata JSON", f.metadata);
-                        }
-                    } else if (f.data_type === "range") {
-                        // Range filter uses a min-max text input (e.g., 10-20)
-                        inputHtml = `<input type="text" name="${inputName}" class="form-control" placeholder="e.g. 10-20">`;
-                    }
-                    
-                    filterBox.innerHTML = `<label class="form-label">${f.name}</label>${inputHtml}`;
-                    
-                    // Only append the filter box if an input element was successfully generated
-                    if (inputHtml.trim() !== "") {
-                         filtersEl.appendChild(filterBox);
-                    }
+    function renderFeatures(definitions, oldValues = {}) {
+        filters.replaceChildren(); featureDefinitions = definitions;
+        for (const feature of definitions) {
+            const options = Array.isArray(feature.options) ? feature.options : [];
+            if (!options.length && ['varchar(50)', 'TEXT', 'multiselect'].includes(feature.data_type)) continue;
+            const box = node('div', 'store-feature-box');
+            const label = node('label', 'form-label', feature.name); label.htmlFor = `feature-${feature.id}`; box.append(label);
+            let input;
+            const name = `feature_${feature.id}`;
+            if (['decimal(15,7)', 'range'].includes(feature.data_type)) {
+                const mode = node('select', 'form-select'); mode.name = `${name}_mode`;
+                mode.setAttribute('aria-label', `${feature.name} search mode`);
+                mode.append(new Option('Exact value', 'exact'), new Option('Numeric range', 'range'));
+                mode.value = oldValues[mode.name] === 'range' ? 'range' : 'exact'; box.append(mode);
+                const units = feature.units?.length ? feature.units : [''];
+                for (const side of ['exact', 'min', 'max']) {
+                    const row = node('div', 'store-numeric-row'); row.dataset.numericSide = side;
+                    const value = node('input', 'form-control'); value.type = 'number'; value.step = 'any';
+                    value.name = name + (side === 'exact' ? '' : `_${side}`);
+                    value.placeholder = {exact: 'Value', min: 'Minimum', max: 'Maximum'}[side];
+                    value.setAttribute('aria-label', `${feature.name} ${value.placeholder}`);
+                    if (side === 'exact') value.id = `feature-${feature.id}`;
+                    value.value = oldValues[value.name] || '';
+                    const unit = node('select', 'form-select'); unit.name = value.name + '_unit';
+                    unit.setAttribute('aria-label', `${feature.name} ${side} unit`);
+                    units.forEach(u => unit.append(new Option(u || 'No unit', u)));
+                    unit.value = units.includes(oldValues[unit.name]) ? oldValues[unit.name] : units[0];
+                    if (oldValues[unit.name] !== undefined && !units.includes(oldValues[unit.name])) value.value = '';
+                    row.append(value, unit); box.append(row);
+                }
+                const updateMode = () => box.querySelectorAll('[data-numeric-side]').forEach(row => {
+                    const visible = mode.value === 'exact' ? row.dataset.numericSide === 'exact' : row.dataset.numericSide !== 'exact';
+                    row.hidden = !visible; row.querySelectorAll('input, select').forEach(el => el.disabled = !visible);
                 });
-                showLoader(false);
-            })
-            .catch(err => {
-                console.error("Error loading filters:", err);
-                showLoader(false);
-            });
-    });
-
-    searchBtn.addEventListener("click", () => {
-        const catId = categoryEl.value;
-        if (!catId) return;
-
-        const params = new URLSearchParams();
-        params.set('category_id', catId);
-
-        document.querySelectorAll("#dynamic-filters input, #dynamic-filters select").forEach(el => {
-            if (el.value.trim() !== "") {
-                params.set(el.name, el.value.trim());
+                mode.addEventListener('change', updateMode); updateMode();
+                const minUnit = box.querySelector(`[name="${name}_min_unit"]`);
+                const maxUnit = box.querySelector(`[name="${name}_max_unit"]`);
+                const alignRangeUnits = () => {
+                    const dimension = feature.unit_dimensions?.[minUnit.value];
+                    for (const option of maxUnit.options) option.disabled = Boolean(dimension && feature.unit_dimensions?.[option.value] !== dimension);
+                    if (maxUnit.selectedOptions[0]?.disabled) maxUnit.value = minUnit.value;
+                };
+                minUnit.addEventListener('change', alignRangeUnits); alignRangeUnits();
+                const clear = node('button', 'store-feature-clear', 'Clear'); clear.type = 'button';
+                clear.addEventListener('click', () => { box.querySelectorAll('input').forEach(el => el.value = ''); currentPage = 1; loadResults(); });
+                box.append(clear); filters.append(box); continue;
             }
-        });
-        
-        showLoader(true);
-        fetch(`../ajax/filter_search_ajax.php?${params.toString()}`)
-            .then(res => res.json())
-            .then(data => {
-                productsData = data.products || [];
-                renderCurrentProducts();
-                showLoader(false);
-            })
-            .catch(err => {
-                console.error("Error loading products:", err);
-                productsData = [];
-                renderCurrentProducts();
-                showLoader(false);
-            });
-    });
-    
+            if (['varchar(50)', 'TEXT', 'multiselect'].includes(feature.data_type)) {
+                input = node('select', 'form-select'); input.append(new Option('Any', ''));
+                options.forEach(value => input.append(new Option(value, value)));
+            } else if (feature.data_type === 'boolean') {
+                input = node('select', 'form-select'); input.append(new Option('Any', ''), new Option('Yes', 'true'), new Option('No', 'false'));
+            } else {
+                input = node('input', 'form-control'); input.type = feature.data_type === 'decimal(15,7)' ? 'number' : 'text';
+                input.placeholder = feature.data_type === 'range' ? 'For example 10-20' : 'Enter a value';
+                if (input.type === 'number') input.step = 'any';
+            }
+            input.name = name; input.id = `feature-${feature.id}`; input.value = oldValues[name] || '';
+            box.append(input);
+            if (feature.data_type === 'decimal(15,7)' && feature.unit) {
+                const unit = node('select', 'form-select mt-2'); unit.name = `${name}_unit`; unit.append(new Option('Any unit', ''));
+                String(feature.unit).split(',').map(s => s.trim()).filter(Boolean).forEach(value => unit.append(new Option(value, value)));
+                unit.value = oldValues[unit.name] || ''; box.append(unit);
+            }
+            const clear = node('button', 'store-feature-clear', 'Clear'); clear.type = 'button'; clear.addEventListener('click', () => { input.value = ''; currentPage = 1; loadResults(); });
+            box.append(clear); filters.append(box);
+        }
+    }
 
+    function requestParams(page = 1) {
+        const params = new URLSearchParams(); params.set('category_id', String(selectedCategory));
+        params.set('page', String(page)); params.set('q', queryInput.value.trim()); params.set('sort', sortInput.value);
+        filters.querySelectorAll('[name]:not(:disabled)').forEach(input => { if (input.value.trim()) params.set(input.name, input.value.trim()); });
+        return params;
+    }
+
+    function escapeHtml(value) {
+        return safeText(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    }
+
+    function renderProducts() {
+        list.replaceChildren(); table.replaceChildren();
+        const validFeatures = product => {
+            const seen = new Set();
+            return (product.features || []).filter(f => {
+                const value = safeText(f.value).trim();
+                const key = `${f.name}\u0000${value}\u0000${f.unit || ''}`;
+                if (!value || seen.has(key)) return false;
+                seen.add(key); return true;
+            });
+        };
+        const specifications = features => {
+            const dl = node('dl', 'store-specifications');
+            features.forEach(f => dl.append(node('dt', '', f.name), node('dd', '', `${safeText(f.value)} ${safeText(f.unit)}`)));
+            return dl;
+        };
+        if (viewMode === 'list') {
+            products.forEach((product, index) => {
+                const col = node('div', 'col-12 col-xl-6'); const card = node('article', 'store-product-card');
+                const title = node('h3', '', `${index + 1 + (currentPage - 1) * 12}. ${product.part_number}`); card.append(title);
+                const details = node('div', 'store-product-details');
+                [['Manufacturer', product.mfg], ['Quantity', product.qty], ['Status', product.status]].forEach(([label, value]) => { const p = node('p'); p.append(node('strong', '', `${label}: `), document.createTextNode(safeText(value) || 'N/A')); details.append(p); });
+                const features = validFeatures(product);
+                details.append(specifications(features.slice(0, 5)));
+                if (features.length > 5) {
+                    const more = node('details', 'store-more-specifications'); more.append(node('summary', '', `All specifications (${features.length})`), specifications(features)); details.append(more);
+                }
+                card.append(details); col.append(card); list.append(col);
+            });
+            table.hidden = true; list.hidden = false;
+        } else {
+            const t = node('table', 'table table-striped table-hover align-middle'); const thead = node('thead'); const tr = node('tr');
+            ['Part number', 'Manufacturer', 'Quantity', 'Status', 'Technical specifications'].forEach(label => tr.append(node('th', '', label))); thead.append(tr); t.append(thead);
+            const tbody = node('tbody');
+            products.forEach(product => {
+                const row = node('tr');
+                [product.part_number, product.mfg, product.qty, product.status].forEach(value => row.append(node('td', '', value)));
+                const cell = node('td'); const features = validFeatures(product);
+                if (features.length) {
+                    const button = node('button', 'store-spec-button', `View (${features.length})`); button.type = 'button'; button.setAttribute('aria-expanded', 'false');
+                    const detailsRow = node('tr', 'store-spec-row'); detailsRow.id = `product-specs-${product.id}`; detailsRow.hidden = true;
+                    const detailsCell = node('td'); detailsCell.colSpan = 5; detailsCell.append(specifications(features)); detailsRow.append(detailsCell);
+                    button.setAttribute('aria-controls', detailsRow.id);
+                    button.addEventListener('click', () => { detailsRow.hidden = !detailsRow.hidden; button.setAttribute('aria-expanded', String(!detailsRow.hidden)); button.textContent = detailsRow.hidden ? `View (${features.length})` : 'Hide'; });
+                    cell.append(button); row.append(cell); tbody.append(row, detailsRow);
+                } else { cell.textContent = 'No specifications'; row.append(cell); tbody.append(row); }
+            });
+            t.append(tbody); table.append(t); table.hidden = false; list.hidden = true;
+        }
+    }
+
+    function renderPagination(meta) {
+        pagination.replaceChildren();
+        if (!meta || meta.total_pages <= 1) return;
+        const addButton = (label, page, disabled, active = false) => {
+            const button = node('button', 'store-page-button' + (active ? ' is-active' : ''), label); button.type = 'button'; button.disabled = disabled;
+            button.setAttribute('aria-current', active ? 'page' : 'false'); button.addEventListener('click', () => { currentPage = page; loadResults(); }); pagination.append(button);
+        };
+        addButton('Previous', meta.page - 1, meta.page <= 1);
+        const start = Math.max(1, Math.min(meta.page - 2, meta.total_pages - 4));
+        for (let page = start; page <= Math.min(meta.total_pages, start + 4); page++) addButton(String(page), page, false, page === meta.page);
+        addButton('Next', meta.page + 1, meta.page >= meta.total_pages);
+    }
+
+    async function loadResults() {
+        if (!selectedCategory) return;
+        if (responseController) responseController.abort();
+        responseController = new AbortController(); const requestId = ++requestNumber;
+        status.textContent = 'Loading products…'; pagination.replaceChildren();
+        const params = requestParams(currentPage);
+        try {
+            const response = await fetch(`../ajax/filter_search_ajax.php?${params}`, {signal: responseController.signal, headers: {'Accept': 'application/json'}});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Search request failed.');
+            if (requestId !== requestNumber) return;
+            products = Array.isArray(data.products) ? data.products : [];
+            if (data.pagination) currentPage = Number(data.pagination.page) || 1;
+            renderProducts();
+            status.textContent = `${data.pagination?.total ?? products.length} products found`;
+            renderPagination(data.pagination);
+            const url = new URL(window.location.href); url.searchParams.set('category_id', String(selectedCategory)); url.searchParams.set('result_page', String(currentPage));
+            [...url.searchParams.keys()].filter(key => key.startsWith('feature_')).forEach(key => url.searchParams.delete(key));
+            if (queryInput.value.trim()) url.searchParams.set('q', queryInput.value.trim()); else url.searchParams.delete('q');
+            if (sortInput.value !== 'part_number') url.searchParams.set('sort', sortInput.value); else url.searchParams.delete('sort');
+            filters.querySelectorAll('[name]:not(:disabled)').forEach(input => { if (input.value.trim()) url.searchParams.set(input.name, input.value.trim()); else url.searchParams.delete(input.name); });
+            history.replaceState(null, '', url);
+        } catch (error) {
+            if (error.name === 'AbortError' || requestId !== requestNumber) return;
+            products = []; renderProducts(); status.textContent = error.message || 'Could not load products. Please try again.';
+        }
+    }
+
+    async function chooseCategory(id, restored = {}, preservePage = false) {
+        const previous = {...restored, ...captureFilters()}; selectedCategory = id; if (!preservePage) currentPage = 1; renderTree();
+        document.getElementById('selected-category').textContent = categories.find(c => Number(c.id) === id)?.name || '';
+        tree.hidden = true; treeTrigger.setAttribute('aria-expanded', 'false'); treeTrigger.classList.remove('is-open');
+        if (responseController) responseController.abort(); const requestId = ++requestNumber;
+        status.textContent = 'Loading filters…';
+        const params = new URLSearchParams({category_id: String(id), page: '1'});
+        try {
+            const response = await fetch(`../ajax/filter_search_ajax.php?${params}`, {headers: {'Accept':'application/json'}}); const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Could not load category filters.');
+            if (requestId !== requestNumber) return;
+            renderFeatures(Array.isArray(data.features) ? data.features : [], previous); await loadResults();
+        } catch (error) { if (requestId === requestNumber) status.textContent = error.message || 'Could not load category filters.'; }
+    }
+
+    tree.addEventListener('click', event => {
+        const toggle = event.target.closest('.store-category-toggle');
+        if (toggle) { const children = toggle.closest('.store-category-item')?.querySelector(':scope > .store-category-list'); if (children) { children.hidden = !children.hidden; toggle.textContent = children.hidden ? '+' : '−'; toggle.setAttribute('aria-expanded', String(!children.hidden)); } return; }
+        const choice = event.target.closest('.store-category-choice'); if (choice) chooseCategory(Number(choice.dataset.categoryId));
+    });
+    treeTrigger.addEventListener('click', () => {
+        if (categoryLoadFailed) {
+            treeMessage.replaceChildren(document.createTextNode('Could not load categories. '));
+            const retry = node('button', 'store-category-retry', 'Retry'); retry.type = 'button'; retry.addEventListener('click', () => window.location.reload());
+            treeMessage.append(retry); treeMessage.hidden = false; return;
+        }
+        if (!categories.length) { treeMessage.textContent = 'No categories are available.'; treeMessage.hidden = false; return; }
+        tree.hidden = !tree.hidden;
+        treeTrigger.setAttribute('aria-expanded', String(!tree.hidden));
+        treeTrigger.classList.toggle('is-open', !tree.hidden);
+    });
+    document.getElementById('search-btn').addEventListener('click', () => { currentPage = 1; loadResults(); });
+    document.getElementById('clear-filters').addEventListener('click', () => { renderFeatures(featureDefinitions); queryInput.value = ''; sortInput.value = 'part_number'; currentPage = 1; loadResults(); });
+    filters.addEventListener('change', () => { currentPage = 1; loadResults(); });
+    queryInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); currentPage = 1; loadResults(); } });
+    sortInput.addEventListener('change', () => { currentPage = 1; loadResults(); });
+    document.getElementById('listViewBtn').addEventListener('click', event => { viewMode = 'list'; event.currentTarget.className = 'btn btn-secondary'; document.getElementById('tableViewBtn').className = 'btn btn-outline-secondary'; renderProducts(); });
+    document.getElementById('tableViewBtn').addEventListener('click', event => { viewMode = 'table'; event.currentTarget.className = 'btn btn-secondary'; document.getElementById('listViewBtn').className = 'btn btn-outline-secondary'; renderProducts(); });
+
+    renderTree();
+    const initial = new URLSearchParams(window.location.search); const initialCategory = Number(initial.get('category_id'));
+    if (initialCategory && categories.some(c => Number(c.id) === initialCategory)) {
+        selectedCategory = initialCategory; queryInput.value = initial.get('q') || ''; sortInput.value = ['newest','quantity'].includes(initial.get('sort')) ? initial.get('sort') : 'part_number'; currentPage = Math.max(1, Number(initial.get('result_page')) || 1);
+        const restored = Object.fromEntries([...initial.entries()].filter(([key]) => /^feature_\d+(?:_(?:mode|min|max|unit|min_unit|max_unit))?$/.test(key)));
+        chooseCategory(initialCategory, restored, true);
+    }
+})();
 </script>

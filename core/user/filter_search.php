@@ -13,12 +13,16 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'admin' && $_SESSION[
 
 // دریافت لیست دسته‌بندی‌ها با MySQLi
 $categories = [];
+$categoryLoadError = false;
 $query = "SELECT id, name, parent_id, slug FROM categories ORDER BY name ASC";
-$result = $conn->query($query);
-
-if ($result) {
+try {
+    $result = $conn->query($query);
     $categories = $result->fetch_all(MYSQLI_ASSOC);
+} catch (Throwable $e) {
+    $categoryLoadError = true;
+    error_log('Filter search categories could not be loaded.');
 }
+$selectedCategoryId = filter_var($_GET['category_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
 
 
 include("../../design/views/user/filter_search_view.php");

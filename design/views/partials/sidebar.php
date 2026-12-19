@@ -115,7 +115,8 @@ $role = $_SESSION['role'] ?? 'guest';
               <ul class="submenu list-unstyled">
                 <li><a href="?page=stock_issue">Withdraw Items</a></li>
                 <li><a href="?page=list_issues">List Of Withdraw</a></li>
-                <li><a href="?page=store_fulfillment">Paid Store Orders</a></li>
+                <li><a href="?page=store_fulfillment">Store Orders Fulfillment</a></li>
+                <li><a href="?page=store_reservations">Unresolved Store Reservations</a></li>
                 
               </ul>
             </li>
@@ -267,7 +268,8 @@ $role = $_SESSION['role'] ?? 'guest';
               <ul class="submenu list-unstyled">
                 <li><a href="?page=stock_issue" >Withdraw Items</a></li>
                 <li><a href="?page=list_issues" >List Of Withdraw</a></li>
-                <li><a href="?page=store_fulfillment">Paid Store Orders</a></li>
+                <li><a href="?page=store_fulfillment">Store Orders Fulfillment</a></li>
+                <li><a href="?page=store_reservations">Unresolved Store Reservations</a></li>
                 
               </ul>
             </li>

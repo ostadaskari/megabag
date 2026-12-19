@@ -1,220 +1,244 @@
 <?php
-// این اسکریپت محصولات، مقادیر ویژگی‌ها و جزئیات پارت‌ها (Lots) را پردازش می‌کند.
-// استفاده از Prepared Statements و ساختار کامل MySQLi
-
 require_once '../db/db.php';
+require_once __DIR__ . '/../user/filter_numeric.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
-try {
-    $category_id = isset($_GET['category_id']) ? (int)$_GET['category_id'] : 0;
-    $filters = $_GET;
-
-    $response = ['features' => [], 'products' => []];
-
-    // ۱. دریافت لیست ویژگی‌ها بر اساس دسته‌بندی انتخاب شده
-    $features_result = [];
-    if ($category_id > 0) {
-        $stmt = $conn->prepare("SELECT * FROM features WHERE category_id = ?");
-        $stmt->bind_param("i", $category_id);
-        $stmt->execute();
-        $features_result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-    } else {
-        $stmt = $conn->prepare("SELECT * FROM features");
-        $stmt->execute();
-        $features_result = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-    }
-    $response['features'] = $features_result;
-
-    // ۲. ساخت Dynamic SQL برای فیلتر محصولات
-    $sql = "SELECT p.* FROM products p";
-    $joins = [];
-    $conds = [];
-    $params = [];
-    $types = "";
-
-    // دریافت دسته‌بندی‌های زیرمجموعه با Recursive CTE
-    $descendantCategories = [];
-    if ($category_id > 0) {
-        try {
-            $sql_descendants = "
-                WITH RECURSIVE CategoryHierarchy AS (
-                    SELECT id FROM categories WHERE id = ?
-                    UNION ALL
-                    SELECT c.id FROM categories c
-                    INNER JOIN CategoryHierarchy ch ON c.parent_id = ch.id
-                )
-                SELECT id FROM CategoryHierarchy
-            ";
-            $stmt_descendants = $conn->prepare($sql_descendants);
-            $stmt_descendants->bind_param("i", $category_id);
-            $stmt_descendants->execute();
-            $result_descendants = $stmt_descendants->get_result();
-            while ($row = $result_descendants->fetch_assoc()) {
-                $descendantCategories[] = (int)$row['id'];
-            }
-            $stmt_descendants->close();
-        } catch (Exception $e) {
-            // در صورت عدم پشتیبانی ماریا‌دی‌بی/مای‌اس‌کیوال از CTE، fallback به خود category_id
-            $descendantCategories = [$category_id];
-        }
-    }
-
-    // اعمال فیلتر دسته‌بندی
-    if (!empty($descendantCategories)) {
-        $in_placeholders = implode(',', array_fill(0, count($descendantCategories), '?'));
-        $conds[] = "p.category_id IN ($in_placeholders)";
-        
-        foreach ($descendantCategories as $descendantId) {
-            $params[] = $descendantId;
-        }
-        $types .= str_repeat("i", count($descendantCategories));
-    }
-
-    // ۳. اعمال فیلترهای dynamic ویژگی‌ها (Features)
-    foreach ($features_result as $f) {
-        $fname_val = "feature_{$f['id']}";
-        $fname_unit = "feature_{$f['id']}_unit";
-
-        if (isset($filters[$fname_val]) && $filters[$fname_val] !== '') {
-            $alias = "pfv{$f['id']}";
-            $joins[] = "JOIN product_feature_values $alias ON p.id = $alias.product_id AND $alias.feature_id = {$f['id']}";
-
-            switch ($f['data_type']) {
-                case 'multiselect':
-                    $filter_value = $filters[$fname_val];
-                    $conds[] = "JSON_CONTAINS($alias.value, ?, '$.values')";
-                    $params[] = json_encode($filter_value);
-                    $types .= "s";
-                    break;
-
-                case 'decimal(15,7)':
-                    $conds[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value')) AS DECIMAL(15,7)) = ?";
-                    $params[] = (float)$filters[$fname_val];
-                    $types .= "d";
-                    
-                    if (isset($filters[$fname_unit]) && !empty($filters[$fname_unit])) {
-                       $conds[] = "LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.unit')))) = LOWER(?)";
-                       $params[] = trim($filters[$fname_unit]);
-                       $types .= "s";
-                    }
-                    break;
-
-                case 'boolean':
-                    $filter_val_from_db = "JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value'))";
-                    $expected_json_literal = ($filters[$fname_val] === '1' || $filters[$fname_val] === 'true') ? 'true' : 'false';
-                    $conds[] = "{$filter_val_from_db} = ?";
-                    $params[] = $expected_json_literal;
-                    $types .= "s";
-                    break;
-
-                case 'range':
-                    $range_parts = explode('-', $filters[$fname_val]);
-                    if (count($range_parts) === 2) {
-                        $min = (float)trim($range_parts[0]);
-                        $max = (float)trim($range_parts[1]);
-                        $conds[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value')) AS DECIMAL(15,7)) BETWEEN ? AND ?";
-                        $params[] = $min;
-                        $params[] = $max;
-                        $types .= "dd";
-                    }
-                    break;
-
-                default: // 'varchar(50)', 'TEXT'
-                    $conds[] = "TRIM(JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value'))) = TRIM(?)";
-                    $params[] = $filters[$fname_val];
-                    $types .= "s";
-                    break;
-            }
-        }
-    }
-
-    // ۴. سرهم کردن کوئری نهایی
-    if ($joins) $sql .= " " . implode(" ", array_unique($joins));
-    if ($conds) $sql .= " WHERE " . implode(" AND ", $conds);
-    
-    $sql .= " LIMIT 10";
-
-    // اجرای کوئری اصلی دریافت محصولات
+function filterSearchQuery(mysqli $conn, string $sql, string $types = '', array $params = []): array
+{
     $stmt = $conn->prepare($sql);
-    if (!empty($types) && !empty($params)) {
+    if ($types !== '') {
         $stmt->bind_param($types, ...$params);
     }
     $stmt->execute();
-    $products = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
-    
-    // ۵. دریافت همزمان Features و Lots برای محصولات پیدا شده (جلوگیری از N+1)
-    $product_ids = array_column($products, 'id');
-    $products_with_details = [];
+    return $rows;
+}
 
-    if (!empty($product_ids)) {
-        $id_placeholders = implode(',', array_fill(0, count($product_ids), '?'));
-        $id_types = str_repeat('i', count($product_ids));
+function featureStoredValue($raw, string $dataType)
+{
+    $decoded = json_decode((string) $raw, true);
+    if ($dataType === 'multiselect' && isset($decoded['values']) && is_array($decoded['values'])) {
+        return $decoded['values'];
+    }
+    if (is_array($decoded) && array_key_exists('value', $decoded)) {
+        return $decoded['value'];
+    }
+    return $decoded;
+}
 
-        // دریافت Feature Values
-        $sql_features = "SELECT pfv.product_id, pfv.value, f.name, f.data_type 
-                         FROM product_feature_values pfv 
-                         JOIN features f ON pfv.feature_id = f.id 
-                         WHERE pfv.product_id IN ($id_placeholders)";
-        $stmt_features = $conn->prepare($sql_features);
-        $stmt_features->bind_param($id_types, ...$product_ids);
-        $stmt_features->execute();
-        $features_data = $stmt_features->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt_features->close();
+try {
+    foreach ($_GET as $input) {
+        if (!is_string($input)) throw new InvalidArgumentException('Invalid filter parameter.');
+    }
+    $categoryId = filter_var($_GET['category_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($categoryId === false || $categoryId === null) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Choose a valid category.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
-        $features_by_product = [];
-        foreach ($features_data as $feature) {
-            $decoded_value = json_decode($feature['value'], true);
-            $feature_value = null;
-            $unit = $decoded_value['unit'] ?? null;
-
-            if ($feature['data_type'] === 'multiselect' && isset($decoded_value['values']) && is_array($decoded_value['values'])) {
-                $feature_value = $decoded_value['values']; 
-            } else if (isset($decoded_value['value'])) {
-                $feature_value = $decoded_value['value'];
-            } else if (is_string($decoded_value) || is_int($decoded_value) || is_bool($decoded_value) || is_float($decoded_value)) {
-                $feature_value = $decoded_value;
-            }
-            
-            $features_by_product[$feature['product_id']][] = [
-                'name' => $feature['name'],
-                'value' => $feature_value,
-                'unit' => $unit
-            ];
-        }
-
-        // دریافت Product Lots
-        $sql_lots = "SELECT * FROM product_lots WHERE product_id IN ($id_placeholders)";
-        $stmt_lots = $conn->prepare($sql_lots);
-        $stmt_lots->bind_param($id_types, ...$product_ids);
-        $stmt_lots->execute();
-        $lots_data = $stmt_lots->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt_lots->close();
-
-        $lots_by_product = [];
-        foreach ($lots_data as $lot) {
-            $lots_by_product[$lot['product_id']][] = $lot;
-        }
-
-        // مپ کردن داده‌ها روی محصولات اصلی
-        foreach ($products as $product) {
-            $product['features'] = $features_by_product[$product['id']] ?? [];
-            $product['lots'] = $lots_by_product[$product['id']] ?? [];
-            $products_with_details[] = $product;
+    $categoryRows = filterSearchQuery($conn, 'SELECT id, parent_id FROM categories');
+    $parents = [];
+    $children = [];
+    foreach ($categoryRows as $row) {
+        $id = (int) $row['id'];
+        $parents[$id] = $row['parent_id'] === null ? null : (int) $row['parent_id'];
+        if ($row['parent_id'] !== null) {
+            $children[(int) $row['parent_id']][] = $id;
         }
     }
-    
-    $response['products'] = $products_with_details;
+    if (!array_key_exists((int) $categoryId, $parents)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Category was not found.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
-    echo json_encode($response, JSON_UNESCAPED_UNICODE);
+    $related = [(int) $categoryId => true];
+    $cursor = (int) $categoryId;
+    while (isset($parents[$cursor]) && $parents[$cursor] !== null && !isset($related[$parents[$cursor]])) {
+        $cursor = $parents[$cursor];
+        $related[$cursor] = true;
+    }
+    $queue = [(int) $categoryId];
+    while ($queue) {
+        $parentId = array_shift($queue);
+        foreach ($children[$parentId] ?? [] as $childId) {
+            if (!isset($related[$childId])) {
+                $related[$childId] = true;
+                $queue[] = $childId;
+            }
+        }
+    }
+    $categoryIds = array_keys($related);
+    $categoryPlaceholders = implode(',', array_fill(0, count($categoryIds), '?'));
+    $categoryTypes = str_repeat('i', count($categoryIds));
 
-} catch (Exception $e) {
+    $features = filterSearchQuery($conn,
+        "SELECT DISTINCT f.id, f.name, f.data_type, f.unit, f.metadata
+         FROM features f
+         JOIN products p ON p.category_id IN ($categoryPlaceholders)
+         JOIN product_feature_values pfv ON pfv.product_id = p.id AND pfv.feature_id = f.id
+         WHERE f.category_id IN ($categoryPlaceholders)
+           AND f.id > 0 AND TRIM(COALESCE(f.name, '')) <> ''
+           AND f.data_type IN ('varchar(50)', 'TEXT', 'decimal(15,7)', 'boolean', 'multiselect', 'range')
+         ORDER BY f.name, f.id",
+        $categoryTypes . $categoryTypes,
+        array_merge($categoryIds, $categoryIds));
+
+    $featureById = [];
+    foreach ($features as $feature) $featureById[(int) $feature['id']] = $feature;
+    $optionsByFeature = [];
+    $optionValues = filterSearchQuery($conn,
+        "SELECT pfv.product_id, pfv.feature_id, pfv.value FROM product_feature_values pfv
+         JOIN products p ON p.id = pfv.product_id
+         WHERE p.category_id IN ($categoryPlaceholders)", $categoryTypes, $categoryIds);
+    foreach ($optionValues as $entry) {
+        $featureId = (int) $entry['feature_id'];
+        if (!isset($featureById[$featureId])) continue;
+        $stored = featureStoredValue($entry['value'], $featureById[$featureId]['data_type']);
+        foreach (is_array($stored) ? $stored : [$stored] as $value) {
+            if (!is_scalar($value) || trim((string) $value) === '') continue;
+            $value = trim((string) $value);
+            $key = mb_strtolower($value, 'UTF-8');
+            $optionsByFeature[$featureId][$key] = $value;
+        }
+    }
+    foreach ($features as &$feature) {
+        $feature['units'] = searchFeatureUnits($feature);
+        $feature['unit_dimensions'] = [];
+        foreach ($feature['units'] as $unit) $feature['unit_dimensions'][$unit] = searchUnit($unit)[0];
+        $feature['options'] = array_values($optionsByFeature[(int) $feature['id']] ?? []);
+        sort($feature['options'], SORT_NATURAL | SORT_FLAG_CASE);
+    }
+    unset($feature);
+    $features = array_values(array_filter($features, static fn(array $feature): bool => $feature['options'] !== []));
+    $featureById = [];
+    foreach ($features as $feature) $featureById[(int) $feature['id']] = $feature;
+
+    $conditions = ["p.category_id IN ($categoryPlaceholders)"];
+    $types = $categoryTypes;
+    $params = $categoryIds;
+
+    $search = trim((string) ($_GET['q'] ?? ''));
+    if (mb_strlen($search, 'UTF-8') > 120) $search = mb_substr($search, 0, 120, 'UTF-8');
+    if ($search !== '') {
+        $conditions[] = '(p.part_number LIKE ? OR p.mfg LIKE ?)';
+        $types .= 'ss';
+        $params[] = '%' . $search . '%';
+        $params[] = '%' . $search . '%';
+    }
+
+    foreach ($featureById as $featureId => $feature) {
+        $key = 'feature_' . $featureId;
+        if (in_array($feature['data_type'], ['decimal(15,7)', 'range'], true)) {
+            $bounds = searchNumericBounds($feature, $_GET);
+            if ($bounds) {
+                $matches = [];
+                foreach ($optionValues as $entry) {
+                    if ((int) $entry['feature_id'] === $featureId && searchNumericMatches($feature, $entry['value'], $bounds)) {
+                        $matches[(int) $entry['product_id']] = true;
+                    }
+                }
+                if (!$matches) {
+                    $conditions[] = '1 = 0';
+                } else {
+                    $conditions[] = 'p.id IN (' . implode(',', array_fill(0, count($matches), '?')) . ')';
+                    $types .= str_repeat('i', count($matches));
+                    array_push($params, ...array_keys($matches));
+                }
+            }
+            continue;
+        }
+        $value = trim((string) ($_GET[$key] ?? ''));
+        if ($value === '') continue;
+        $alias = 'pfv_' . $featureId;
+        $subquery = "EXISTS (SELECT 1 FROM product_feature_values $alias WHERE $alias.product_id = p.id AND $alias.feature_id = ? AND ";
+        $types .= 'i';
+        $params[] = $featureId;
+        switch ($feature['data_type']) {
+            case 'boolean':
+                if (!in_array($value, ['true', 'false', '1', '0'], true)) { array_pop($params); $types = substr($types, 0, -1); continue 2; }
+                $subquery .= "JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value')) = ?";
+                $types .= 's'; $params[] = in_array($value, ['true', '1'], true) ? 'true' : 'false';
+                break;
+            case 'multiselect':
+            case 'varchar(50)':
+            case 'TEXT':
+                if (!in_array($value, $feature['options'], true)) { array_pop($params); $types = substr($types, 0, -1); continue 2; }
+                $subquery .= $feature['data_type'] === 'multiselect'
+                    ? "JSON_CONTAINS($alias.value, JSON_QUOTE(?), '$.values')"
+                    : "TRIM(JSON_UNQUOTE(JSON_EXTRACT($alias.value, '$.value'))) = TRIM(?)";
+                $types .= 's'; $params[] = $value;
+                break;
+            default:
+                array_pop($params); $types = substr($types, 0, -1); continue 2;
+        }
+        $conditions[] = $subquery . ')';
+    }
+
+    $where = implode(' AND ', $conditions);
+    $countRows = filterSearchQuery($conn, "SELECT COUNT(*) AS total FROM products p WHERE $where", $types, $params);
+    $total = (int) ($countRows[0]['total'] ?? 0);
+    $perPage = 12;
+    $totalPages = max(1, (int) ceil($total / $perPage));
+    $page = max(1, min($totalPages, (int) ($_GET['page'] ?? 1)));
+    $sort = (string) ($_GET['sort'] ?? 'part_number');
+    $orderBy = match ($sort) {
+        'newest' => 'p.created_at DESC, p.id DESC',
+        'quantity' => 'p.qty DESC, p.id DESC',
+        default => 'p.part_number ASC, p.id ASC',
+    };
+    $offset = ($page - 1) * $perPage;
+    $products = filterSearchQuery($conn, "SELECT p.* FROM products p WHERE $where ORDER BY $orderBy LIMIT ? OFFSET ?",
+        $types . 'ii', array_merge($params, [$perPage, $offset]));
+
+    if ($products) {
+        $productIds = array_map(static fn($product) => (int) $product['id'], $products);
+        $productPlaceholders = implode(',', array_fill(0, count($productIds), '?'));
+        $productTypes = str_repeat('i', count($productIds));
+        $valueRows = filterSearchQuery($conn,
+            "SELECT pfv.product_id, pfv.value, f.name, f.data_type
+             FROM product_feature_values pfv JOIN features f ON f.id = pfv.feature_id
+             WHERE pfv.product_id IN ($productPlaceholders)", $productTypes, $productIds);
+        $valuesByProduct = [];
+        foreach ($valueRows as $entry) {
+            $decoded = featureStoredValue($entry['value'], $entry['data_type']);
+            $storedData = json_decode((string) $entry['value'], true);
+            if ($entry['data_type'] === 'range') {
+                try {
+                    $low = searchNumericValue($storedData['min'] ?? null);
+                    $high = searchNumericValue($storedData['max'] ?? null);
+                    if ($low > $high) continue;
+                } catch (InvalidArgumentException $e) { continue; }
+                $decoded = $storedData['min'] . ' – ' . $storedData['max'];
+            }
+            if ($entry['data_type'] === 'decimal(15,7)') {
+                try { searchNumericValue($decoded); } catch (InvalidArgumentException $e) { continue; }
+            }
+            $valuesByProduct[(int) $entry['product_id']][] = ['name' => $entry['name'],
+                'value' => is_array($decoded) ? implode(', ', $decoded) : $decoded,
+                'unit' => $storedData['unit'] ?? ''];
+        }
+        $lotRows = filterSearchQuery($conn, "SELECT * FROM product_lots WHERE product_id IN ($productPlaceholders)", $productTypes, $productIds);
+        $lotsByProduct = [];
+        foreach ($lotRows as $lot) $lotsByProduct[(int) $lot['product_id']][] = $lot;
+        foreach ($products as &$product) {
+            $product['features'] = $valuesByProduct[(int) $product['id']] ?? [];
+            $product['lots'] = $lotsByProduct[(int) $product['id']] ?? [];
+        }
+        unset($product);
+    }
+
+    echo json_encode(['features' => $features, 'products' => $products,
+        'pagination' => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'total_pages' => $totalPages],
+        'category_ids' => $categoryIds], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+} catch (InvalidArgumentException $e) {
+    http_response_code(400);
+    echo json_encode(['error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('Filter search failed. ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode([
-        'error' => $e->getMessage(),
-        'trace' => $e->getTraceAsString()
-    ], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['error' => 'Search is temporarily unavailable.'], JSON_UNESCAPED_UNICODE);
 }

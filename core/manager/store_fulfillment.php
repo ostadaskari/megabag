@@ -45,13 +45,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        $orderStmt = $conn->prepare('SELECT id, external_order_id, order_number, payment_state, order_state FROM store_orders WHERE id = ? FOR UPDATE');
+        $orderStmt = $conn->prepare('SELECT id, external_order_id, order_number, payment_state, payment_decision_state, order_state FROM store_orders WHERE id = ? FOR UPDATE');
         $orderStmt->bind_param('i', $storeOrderId);
         $orderStmt->execute();
         $storeOrder = $orderStmt->get_result()->fetch_assoc();
         $orderStmt->close();
         if (!$storeOrder) throw new RuntimeException('Store order not found.');
-        if ($storeOrder['payment_state'] !== 'paid') {
+        if ($storeOrder['payment_state'] !== 'paid' || $storeOrder['payment_decision_state'] !== 'paid') {
             throw new RuntimeException('Only a payment-confirmed online order can be fulfilled. COD fulfillment remains disabled until its business/payment policy is wired.');
         }
 
@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $item = $reservationItems[$allocation['reservation_item_id']];
             $lot = $lockedLots[$allocation['lot_id']];
             if ((int) $lot['product_id'] !== (int) $item['product_id']) throw new RuntimeException('A selected lot belongs to a different product.');
-            if ((int) $lot['lock'] === 1) throw new RuntimeException('A selected lot is locked.');
+            if ((int) $lot['lock'] === 1 || (int) $lot['display_lock'] === 1) throw new RuntimeException('A selected lot is locked or hidden from sellable stock.');
             $qtyByLot[$allocation['lot_id']] = ($qtyByLot[$allocation['lot_id']] ?? 0) + $allocation['qty'];
             $productId = (int) $item['product_id'];
             $fulfillByProduct[$productId] = ($fulfillByProduct[$productId] ?? 0) + $allocation['qty'];
@@ -275,9 +275,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $orders = [];
-$ordersResult = $conn->query("SELECT so.id, so.external_order_id, so.order_number, so.payment_state, so.order_state, sr.id AS reservation_id, sr.state AS reservation_state
+$ordersResult = $conn->query("SELECT so.id, so.external_order_id, so.order_number, so.payment_state, so.order_state, so.created_at,
+        sr.id AS reservation_id, sr.state AS reservation_state,
+        (SELECT COUNT(*) FROM store_order_items soi WHERE soi.store_order_id = so.id) AS item_count,
+        (SELECT COALESCE(SUM(soi.agreed_qty), 0) FROM store_order_items soi WHERE soi.store_order_id = so.id) AS requested_qty,
+        (SELECT COALESCE(SUM(soi.fulfilled_qty), 0) FROM store_order_items soi WHERE soi.store_order_id = so.id) AS fulfilled_qty,
+        (SELECT COALESCE(SUM(sri.qty_remaining), 0) FROM store_reservation_items sri WHERE sri.reservation_id = sr.id AND sri.state = 'active') AS remaining_qty
     FROM store_orders so JOIN store_reservations sr ON sr.store_order_id = so.id
-    WHERE so.payment_state = 'paid' AND sr.state IN ('paid', 'partially_fulfilled')
+    WHERE so.payment_state = 'paid' AND so.payment_decision_state = 'paid' AND sr.state IN ('paid', 'partially_fulfilled')
     ORDER BY so.created_at ASC");
 while ($row = $ordersResult->fetch_assoc()) $orders[] = $row;
 
@@ -286,22 +291,22 @@ $items = [];
 $fulfillmentIdempotencyKey = bin2hex(random_bytes(16));
 $selectedId = (int) ($_GET['order_id'] ?? 0);
 if ($selectedId > 0) {
-    $orderStmt = $conn->prepare("SELECT so.id, so.external_order_id, so.order_number, sr.id AS reservation_id, sr.state AS reservation_state
+    $orderStmt = $conn->prepare("SELECT so.id, so.external_order_id, so.order_number, so.created_at, sr.id AS reservation_id, sr.state AS reservation_state
         FROM store_orders so JOIN store_reservations sr ON sr.store_order_id = so.id
-        WHERE so.id = ? AND so.payment_state = 'paid' AND sr.state IN ('paid', 'partially_fulfilled')");
+        WHERE so.id = ? AND so.payment_state = 'paid' AND so.payment_decision_state = 'paid' AND sr.state IN ('paid', 'partially_fulfilled')");
     $orderStmt->bind_param('i', $selectedId);
     $orderStmt->execute();
     $selectedOrder = $orderStmt->get_result()->fetch_assoc();
     $orderStmt->close();
     if ($selectedOrder) {
-        $itemStmt = $conn->prepare("SELECT sri.id AS reservation_item_id, sri.product_id, sri.qty_remaining, soi.part_number_snapshot
+        $itemStmt = $conn->prepare("SELECT sri.id AS reservation_item_id, sri.product_id, sri.qty_reserved, sri.qty_fulfilled, sri.qty_remaining, soi.agreed_qty, soi.fulfilled_qty AS order_fulfilled_qty, soi.part_number_snapshot
             FROM store_reservation_items sri JOIN store_order_items soi ON soi.id = sri.store_order_item_id
             WHERE sri.reservation_id = ? AND sri.state = 'active' AND sri.qty_remaining > 0 ORDER BY sri.product_id, sri.id");
         $itemStmt->bind_param('i', $selectedOrder['reservation_id']);
         $itemStmt->execute();
         $itemResult = $itemStmt->get_result();
         while ($item = $itemResult->fetch_assoc()) {
-            $lotStmt = $conn->prepare('SELECT id, x_code, qty_available FROM product_lots WHERE product_id = ? AND `lock` = 0 AND qty_available > 0 ORDER BY id');
+            $lotStmt = $conn->prepare('SELECT id, x_code, qty_available FROM product_lots WHERE product_id = ? AND `lock` = 0 AND display_lock = 0 AND qty_available > 0 ORDER BY id');
             $lotStmt->bind_param('i', $item['product_id']);
             $lotStmt->execute();
             $item['lots'] = $lotStmt->get_result()->fetch_all(MYSQLI_ASSOC);

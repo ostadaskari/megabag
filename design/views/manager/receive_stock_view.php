@@ -497,7 +497,7 @@
         tagBadge.style.backgroundColor = '#e9ecef';
         tagBadge.style.color = '#212529';
         
-        tagBadge.innerHTML = `<span class="comment-tag-text fw-normal" style="color: #212529;">${text}</span> <button type="button" class="btn-close remove-tag-btn shadow-none" style="font-size: 0.5rem; filter: none !important; opacity: 0.8;" aria-label="Remove"></button>`;
+        tagBadge.innerHTML = `<span class="comment-tag-text fw-normal" style="color: #212529;">${text}</span> <button type="button" class="btn-close remove-tag-btn comment-tag-remove shadow-none" aria-label="Remove">×</button>`;
 
         // Remove tag event
         tagBadge.querySelector('.remove-tag-btn').addEventListener('click', function(e) {
