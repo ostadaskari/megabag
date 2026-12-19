@@ -8,14 +8,17 @@
     <!-- link CSS -->
 <link rel="stylesheet" href="../../design/assets/css/style.css?v=<?= filemtime(__DIR__ . '/../../assets/css/style.css') ?>" />
 <link rel="stylesheet" href="../../design/assets/css/login.css?v=<?= filemtime(__DIR__ . '/../../assets/css/login.css') ?>" />
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-
+    <script src="../../design/assets/js/sweetalert2.js"></script>
+    <script defer src="../../design/assets/js/login-sky.js?v=<?= filemtime(__DIR__ . '/../../assets/js/login-sky.js') ?>"></script>
 </head>
 <body>
+    <div class="login-sky" aria-hidden="true">
+        <div class="aurora"></div>
+        <div class="moon"></div>
+        <div class="shooting-star"></div>
+        <div class="weather"></div>
+    </div>
     <div class="container" id="containerLogin">
-        <div class="topLog">
-            <div class="bottomLog">
                 <div class="centerLogin shadow-sm">
                     <h2 class="h2Form">MegaBag Login Page</h2>
                     <form id="loginForm" class="form-section" method="POST" action="login.php">
@@ -50,21 +53,7 @@
                         <button type="submit" class="btn loginTo mt-4">Login</button>
                     </form>
                 </div>
-            </div>
-        </div>
     </div>
-
-    <!-- Script for fade-in effect on page load -->
-    <script>
-        window.addEventListener("DOMContentLoaded", () => {
-            const container = document.querySelector("#containerLogin");
-            if (container) {
-                setTimeout(() => {
-                    container.classList.add("active");
-                }, 300); 
-            }
-        });
-    </script>
 
     <!-- Script for toggle eye -->
     <script src="../../design/assets/js/log-reg.js"></script>
