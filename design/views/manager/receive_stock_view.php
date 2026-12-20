@@ -307,18 +307,57 @@
         }
     });
 
-    // Product Search using AJAX
-    document.addEventListener('input', function (e) {
-        if (e.target.classList.contains('product-search')) {
+    // Product Search using AJAX. Each row owns its timer and request.
+    {
+        const searchStates = new WeakMap();
+        const debounceMs = 350;
+
+        function getSearchState(input) {
+            if (!searchStates.has(input)) {
+                searchStates.set(input, { timer: null, controller: null, requestId: 0 });
+            }
+            return searchStates.get(input);
+        }
+
+        function cancelSearch(input) {
+            const state = getSearchState(input);
+            clearTimeout(state.timer);
+            state.timer = null;
+            if (state.controller) state.controller.abort();
+            state.controller = null;
+            state.requestId++;
+            return state;
+        }
+
+        document.addEventListener('input', function (e) {
+            if (!e.target.classList.contains('product-search')) return;
+
             const input = e.target;
             const keyword = input.value;
             const wrapper = input.closest('.position-relative');
-            let resultBox = wrapper.querySelector('.autocomplete-box');
+            const resultBox = wrapper.querySelector('.autocomplete-box');
+            input.closest('.stock-row').querySelector('.product-id').value = '';
+            const state = cancelSearch(input);
 
-            if (keyword.length >= 2) {
-                fetch(`../ajax/search_products_by_keyword.php?keyword=${encodeURIComponent(keyword)}`)
-                    .then(res => res.json())
+            if (keyword.length < 2) {
+                resultBox.innerHTML = '';
+                resultBox.style.display = 'none';
+                return;
+            }
+
+            const requestId = state.requestId;
+            state.timer = setTimeout(() => {
+                const controller = new AbortController();
+                state.controller = controller;
+
+                fetch(`../ajax/search_products_by_keyword.php?keyword=${encodeURIComponent(keyword)}`, { signal: controller.signal })
+                    .then(res => {
+                        if (!res.ok) throw new Error(`Search request failed with status ${res.status}`);
+                        return res.json();
+                    })
                     .then(data => {
+                        if (requestId !== state.requestId || keyword !== input.value || !input.isConnected) return;
+
                         resultBox.innerHTML = '';
                         resultBox.style.display = 'block';
                         if (data.length === 0) {
@@ -330,6 +369,7 @@
                                 div.classList.add('p-2');
                                 div.style.cursor = 'pointer';
                                 div.addEventListener('click', () => {
+                                    cancelSearch(input);
                                     input.value = item.part_number;
                                     input.closest('.stock-row').querySelector('.product-id').value = item.id;
                                     resultBox.innerHTML = '';
@@ -338,13 +378,20 @@
                                 resultBox.appendChild(div);
                             });
                         }
+                    })
+                    .catch(error => {
+                        if (error.name === 'AbortError') return;
+                        if (requestId !== state.requestId || !input.isConnected) return;
+                        console.error('Product search failed:', error);
+                        resultBox.innerHTML = '<div class="p-2 text-muted">Search failed. Please try again.</div>';
+                        resultBox.style.display = 'block';
+                    })
+                    .finally(() => {
+                        if (requestId === state.requestId) state.controller = null;
                     });
-            } else {
-                resultBox.innerHTML = '';
-                resultBox.style.display = 'none';
-            }
-        }
-    });
+            }, debounceMs);
+        });
+    }
 
     // Hide autocomplete on click outside
     document.addEventListener('click', function(e) {

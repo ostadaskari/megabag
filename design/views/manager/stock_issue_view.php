@@ -117,6 +117,7 @@ Swal.fire({
             const row = e.target.closest('.stock-row');
             // Prevent removing the last row
             if (document.querySelectorAll('.stock-row').length > 1) {
+                row.querySelectorAll('.lot-search, .user-search').forEach(cancelStockIssueSearch);
                 row.remove();
             }
 
@@ -134,9 +135,66 @@ Swal.fire({
 
     // --- Core Logic Refactoring ---
 
+    // Keep requests separate for every dynamic Lot and user field.
+    const stockIssueSearchStates = new WeakMap();
+    const stockIssueSearchDebounceMs = 350;
+
+    function getStockIssueSearchState(input) {
+        if (!stockIssueSearchStates.has(input)) {
+            stockIssueSearchStates.set(input, { timer: null, controller: null, requestId: 0 });
+        }
+        return stockIssueSearchStates.get(input);
+    }
+
+    function cancelStockIssueSearch(input) {
+        const state = getStockIssueSearchState(input);
+        clearTimeout(state.timer);
+        state.timer = null;
+        if (state.controller) state.controller.abort();
+        state.controller = null;
+        state.requestId++;
+        return state;
+    }
+
+    function requestStockIssueSearch(input, keyword, url, onSuccess, onFailure, immediate = false) {
+        const state = cancelStockIssueSearch(input);
+        const requestId = state.requestId;
+
+        const sendRequest = () => {
+            if (requestId !== state.requestId || keyword !== input.value || !input.isConnected) return;
+
+            const controller = new AbortController();
+            state.controller = controller;
+            fetch(url, { signal: controller.signal })
+                .then(response => {
+                    if (!response.ok) throw new Error(`Search request failed with status ${response.status}`);
+                    return response.json();
+                })
+                .then(data => {
+                    if (requestId !== state.requestId || keyword !== input.value || !input.isConnected) return;
+                    onSuccess(data);
+                })
+                .catch(error => {
+                    if (error.name === 'AbortError' || requestId !== state.requestId || !input.isConnected) return;
+                    console.error('Stock issue search failed:', error);
+                    onFailure(error);
+                })
+                .finally(() => {
+                    if (requestId === state.requestId) state.controller = null;
+                });
+        };
+
+        if (immediate) {
+            sendRequest();
+        } else {
+            state.timer = setTimeout(sendRequest, stockIssueSearchDebounceMs);
+        }
+    }
+
     // Function to handle the blur event on lot-search input and barcode scan (Enter)
     function handleLotSearchLookup(input, isBarcodeScan = false) {
         const keyword = input.value.trim();
+        const state = cancelStockIssueSearch(input);
         const row = input.closest('.stock-row');
         const hiddenInput = row.querySelector('.product-lot-id');
         const qtyEl = row.querySelector('.qty-value');
@@ -155,9 +213,16 @@ Swal.fire({
         }
 
         // Use the exact_keyword parameter for blur/scan logic
-        fetch(`../ajax/search_lot_by_x.php?exact_keyword=${encodeURIComponent(keyword)}`)
-            .then(res => res.json())
+        const requestId = state.requestId;
+        const controller = new AbortController();
+        state.controller = controller;
+        fetch(`../ajax/search_lot_by_x.php?exact_keyword=${encodeURIComponent(keyword)}`, { signal: controller.signal })
+            .then(res => {
+                if (!res.ok) throw new Error(`Exact lot lookup failed with status ${res.status}`);
+                return res.json();
+            })
             .then(data => {
+                if (requestId !== state.requestId || keyword !== input.value.trim() || !input.isConnected) return;
                 
                 if (data.length === 1) {
                     const item = data[0];
@@ -210,12 +275,16 @@ Swal.fire({
                 }
             })
             .catch(error => {
+                if (error.name === 'AbortError' || requestId !== state.requestId || !input.isConnected) return;
                 console.error("Error during exact lot lookup:", error);
                 Swal.fire({
                     icon: 'error',
                     title: 'Lookup Failed',
                     text: 'An error occurred while searching for the item.'
                 });
+            })
+            .finally(() => {
+                if (requestId === state.requestId) state.controller = null;
             });
     }
 
@@ -280,13 +349,20 @@ Swal.fire({
             }
 
             if (keyword.length >= 2) {
-                fetch(`../ajax/search_lot_by_x.php?keyword=${encodeURIComponent(keyword)}`)
-                    .then(res => res.json())
-                    .then(data => {
-                        showDropdown(data, input, dropdown, 'product-lot-id', 'id', 'x_code', 'part_number', true);
-                    });
+                requestStockIssueSearch(
+                    input,
+                    keyword,
+                    `../ajax/search_lot_by_x.php?keyword=${encodeURIComponent(keyword)}`,
+                    data => showDropdown(data, input, dropdown, 'product-lot-id', 'id', 'x_code', 'part_number', true),
+                    () => {
+                        dropdown.innerHTML = '<div class="autocomplete-item text-muted">Search failed. Please try again.</div>';
+                        dropdown.style.display = 'block';
+                    }
+                );
             } else {
-                if (dropdown) dropdown.style.display = 'none';
+                cancelStockIssueSearch(input);
+                dropdown.innerHTML = '';
+                dropdown.style.display = 'none';
             }
         }
 
@@ -305,21 +381,24 @@ Swal.fire({
             
             const hiddenInput = input.closest('.stock-row').querySelector('.user-id');
 
-            // Reset if input is cleared
-            if (keyword.length === 0) {
-                hiddenInput.value = '';
-                if (dropdown) dropdown.style.display = 'none';
-                return;
-            }
+            // A new query invalidates the previously selected user.
+            hiddenInput.value = '';
             
             if (keyword.length >= 2) {
-                fetch(`../ajax/search_users_by_keyword.php?keyword=${encodeURIComponent(keyword)}`)
-                    .then(res => res.json())
-                    .then(data => {
-                        showDropdown(data, input, dropdown, 'user-id', 'id', 'nickname', null, false); 
-                    });
+                requestStockIssueSearch(
+                    input,
+                    keyword,
+                    `../ajax/search_users_by_keyword.php?keyword=${encodeURIComponent(keyword)}`,
+                    data => showDropdown(data, input, dropdown, 'user-id', 'id', 'nickname', null, false),
+                    () => {
+                        dropdown.innerHTML = '<div class="autocomplete-item text-muted">Search failed. Please try again.</div>';
+                        dropdown.style.display = 'block';
+                    }
+                );
             } else {
-                if (dropdown) dropdown.style.display = 'none';
+                cancelStockIssueSearch(input);
+                dropdown.innerHTML = '';
+                dropdown.style.display = 'none';
             }
         }
     });
@@ -342,6 +421,7 @@ Swal.fire({
                 }
 
                 div.addEventListener('click', () => {
+                    cancelStockIssueSearch(input);
                     const row = input.closest('.stock-row');
                     const hiddenInput = row.querySelector(`.${hiddenInputClass}`);
 

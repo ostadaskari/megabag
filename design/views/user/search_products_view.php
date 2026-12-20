@@ -54,13 +54,27 @@
 
 
 <script>
+(() => {
     const searchInput = document.getElementById('searchInput');
     const resultsBody = document.getElementById('resultsBody');
+    let searchTimeout = null;
+    let searchController = null;
+    let searchRequestId = 0;
+    const searchDebounceMs = 350;
 
     function searchProducts(query) {
-        fetch(`../user/user_search_products.php?ajax=1&q=${encodeURIComponent(query)}`)
-            .then(res => res.json())
+        const requestId = ++searchRequestId;
+        if (searchController) searchController.abort();
+        searchController = new AbortController();
+        const controller = searchController;
+
+        fetch('../user/user_search_products.php?ajax=1&q=' + encodeURIComponent(query), { signal: controller.signal })
+            .then(res => {
+                if (!res.ok) throw new Error('Search request failed with status ' + res.status);
+                return res.json();
+            })
             .then(data => {
+                if (requestId !== searchRequestId || query !== searchInput.value.trim()) return;
                 if (data.success) {
                     if (data.products.length === 0) {
                         // Adjusted colspan to 10
@@ -85,16 +99,31 @@
                         </tr>
                     `).join('');
                 }
+            })
+            .catch(error => {
+                if (error.name === 'AbortError' || requestId !== searchRequestId) return;
+                console.error('Product search failed:', error);
+                resultsBody.innerHTML = '<tr><td colspan="10" class="text-muted">Search failed. Please try again.</td></tr>';
+            })
+            .finally(() => {
+                if (requestId === searchRequestId) searchController = null;
             });
     }
 
     searchInput.addEventListener('input', () => {
         const q = searchInput.value.trim();
+        clearTimeout(searchTimeout);
+        if (searchController) searchController.abort();
+        searchController = null;
+        searchRequestId++;
+
         if (q.length >= 3) {
-            searchProducts(q);
+            resultsBody.innerHTML = '<tr><td colspan="10" class="text-muted">Searching...</td></tr>';
+            searchTimeout = setTimeout(() => searchProducts(q), searchDebounceMs);
         } else {
             // Adjusted colspan to 10
             resultsBody.innerHTML = `<tr><td colspan="10" class="text-muted">Start typing to search...(more than 3 characters)</td></tr>`;
         }
     });
+})();
 </script>
